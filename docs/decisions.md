@@ -6,6 +6,7 @@ Decisions made after the design and plan (2026-12-03). They take precedence over
 
 - The organizers' template `isc-chlangle/sc-developer-contest-setup` and the CrunchCo dataset have been public since 2026-11-23, so Task 1 is no longer blocked.
 - Nobody has checked yet whether the contest rules allow code written before Dec 7. To keep both options open, the GitHub repo `holiday-rush-sco` stays **private** until Dec 7. It goes public on Dec 7 after a check of the terms page. If the terms forbid earlier work, we rebuild from the design on Dec 7, using what we learned.
+- Terms check, 2026-12-03: neither the contest post nor the general Contest Terms say anything about code written before the start date. The post accepts "new to Open Exchange apps or existing ones, but with a significant improvement", which suggests earlier work is fine. A commenter asked the same question and had no answer yet. Code deadline: Dec 20, 23:59 ET. Voting runs Dec 21–27; during voting no code changes are allowed, but articles and videos may still be added. The judged version is still unconfirmed, so we keep releasing **and** tagging. The repo must be open source on GitHub. Setup must work "from a clean clone in a fresh container". Freshmen nomination = no more than 5 previous contests and never in a top 3, so Zion qualifies.
 
 ## D2. "On time" for suppliers = against the PO's RequestedDeliveryDate (2026-12-03)
 
@@ -29,7 +30,7 @@ Decisions made after the design and plan (2026-12-03). They take precedence over
 
 ## D6. Bonuses are known; IPM and CI de-prioritised (2026-12-03)
 
-- The official bonuses are: own dataset, the survey, a demo video (≤ 5 min), and a Developer Community article about SCO or Workbench. IPM and CI are not on the list. CI stays because it is cheap and protects the install. IPM (`module.xml`) moves to "only if time allows".
+- The template's CONTEST_DESCRIPTION lists 4 bonuses: own dataset, the survey, a demo video (≤ 5 min), and a Developer Community article about SCO or Workbench. A separate "Technology Bonuses" announcement is still due; a commenter says Open Exchange lists 13. Re-check when it appears and update the README Bonus Table (mandatory for claims). Organizers will also provide an online-demo platform (20 credits). Until then, IPM and CI are not on the known list. CI stays because it is cheap and protects the install. IPM (`module.xml`) moves to "only if time allows".
 - New candidate: "Build your own dataset" — a small extra dataset (e.g. a humid week or an extra supplier) is cheap to add. Revisit at the Dec 14 checkpoint.
 
 ## D7. Lots = inventory rows (2026-12-03)
