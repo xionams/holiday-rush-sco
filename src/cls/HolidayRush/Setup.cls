@@ -13,6 +13,54 @@ ClassMethod Run(verbose As %Boolean = 0) As %Status
     set sc = ##class(HolidayRush.Dataset).Load(..#DATASETDIR, verbose)
     if $$$ISOK(sc) set sc = ..SetupApi(verbose)
     if $$$ISOK(sc) set sc = ..SetupBI(verbose)
+    if $$$ISOK(sc) set sc = ..SetupHumidity(verbose)
+    quit sc
+}
+
+/// Humidity alerts: the SSL client configuration for Open-Meteo, the humidity cube and KPI, the demo episode, and
+/// the poll host in SCO's production. Idempotent. Does not poll the network (the production does that at runtime).
+ClassMethod SetupHumidity(verbose As %Boolean = 0) As %Status
+{
+    set sc = ..SetupSSL()
+    if $$$ISOK(sc) set sc = ##class(HolidayRush.BI.HumidityKPI).Refresh()
+    if $$$ISOK(sc) set sc = ##class(HolidayRush.BI.HumidityKPI).Register()
+    if $$$ISOK(sc) set sc = ##class(HolidayRush.Humidity.Demo).SeedEpisode()
+    if $$$ISOK(sc) set sc = ##class(HolidayRush.Humidity.ProductionItem).Add()
+    if verbose, $$$ISOK(sc) write "Humidity: SSL config, cube, KPI, demo episode and production item ready", !
+    quit sc
+}
+
+/// The system CA bundle without expired certificates: IRIS logs a severity-3 line to messages.log for each expired
+/// certificate it loads (an Entrust root expired 2026-11-27), which would fail the tests and alarm the operator.
+/// Returns the pruned file's path, or the whole bundle if pruning fails.
+ClassMethod CABundle() As %String [ Private ]
+{
+    set out = $system.Util.ManagerDirectory() _ "holidayrush-ca.pem", all = "/etc/ssl/certs/ca-certificates.crt"
+    set cmd = "set -e; d=$(mktemp -d); csplit -s -z -f $d/c- " _ all _ " '/-----BEGIN CERTIFICATE-----/' '{*}'; " _
+        "for f in $d/c-*; do openssl x509 -in $f -checkend 0 -noout >/dev/null 2>&1 && cat $f; done > " _ out _ "; rm -rf $d; test -s " _ out
+    set rc = $zf(-100, "", "sh", "-c", cmd)
+    quit $select(rc = 0: out, 1: all)
+}
+
+/// SSL client configuration HolidayRushSSL (system CA bundle, server certificate verified) for https calls.
+ClassMethod SetupSSL() As %Status
+{
+    set ns = $namespace, sc = $$$OK
+    set name = ##class(HolidayRush.Humidity.OpenMeteo).#SSLCONFIG, caFile = ..CABundle()
+    try {
+        new $namespace
+        set $namespace = "%SYS"
+        set props("Type") = 0, props("VerifyPeer") = 1, props("VerifyHostname") = 1
+        set props("CAFile") = caFile
+        set props("Protocols") = 24
+        if ##class(Security.SSLConfigs).Exists(name) {
+            set sc = ##class(Security.SSLConfigs).Modify(name, .props)
+        } else {
+            set sc = ##class(Security.SSLConfigs).Create(name, .props)
+        }
+    } catch ex {
+        set sc = ex.AsStatus()
+    }
     quit sc
 }
 

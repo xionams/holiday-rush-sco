@@ -84,5 +84,28 @@ check "wrong method (POST health): 405 JSON" bash -c "[ \"\$(curl -s -o /dev/nul
 check "errors are Content-Type application/json" jtype "$API/items/NO-SUCH-ITEM/next-lot"
 check "no CORS header on responses" bash -c "! curl -s -D - -o /dev/null '$API/health' | grep -qi '^access-control-allow-origin'"
 
+# --- Task 6: humidity alerts (demo episode, SCO issue, production host) ---
+iris_value() { # iris_value <objectscript expression>: prints the value of the expression
+  docker compose -p "$HR_PROJECT" exec -T sco iris session IRIS -U "$NS" 2>/dev/null <<EOS | tr -d '\r' | sed -n 's/^HR-VAL://p' | head -1
+write "HR-VAL:", $1, !
+halt
+EOS
+}
+OPEN_DEMO='##class(HolidayRush.Tests.Humidity).Count("SELECT COUNT(*) FROM SC_Data.Issue WHERE source = '"'"'demo'"'"' AND status = '"'"'open'"'"' AND impactedObjectType = '"'"'Location'"'"'")'
+check "fresh install: exactly 1 open demo humidity issue (SCO Issue Management)" test "$(iris_value "$OPEN_DEMO")" = 1
+check "fresh install: humidity KPI HolidayRushHumidity registered once" \
+  test "$(iris_value '##class(HolidayRush.Tests.Humidity).Count("SELECT COUNT(*) FROM SC_Core_Analytics_KPI.KpiDefinition WHERE name = '"'"'HolidayRushHumidity'"'"'")')" = 1
+echo "== docker compose -p $HR_PROJECT restart"
+docker compose -p "$HR_PROJECT" restart
+for ((i = 0; i < TIMEOUT; i += 5)); do http_200 "$SCO_UI" && break; sleep 5; done
+HOST=0
+for ((i = 0; i < 180; i += 5)); do
+  HOST=$(iris_value '##class(HolidayRush.Tests.Humidity).Count("SELECT COUNT(*) FROM Ens.Job_Enumerate() WHERE ConfigName = '"'"'HolidayRush Humidity Poll'"'"'")')
+  [ "${HOST:-0}" -ge 1 ] && break
+  sleep 5
+done
+check "after restart: still exactly 1 open demo humidity issue" test "$(iris_value "$OPEN_DEMO")" = 1
+check "after restart: the humidity poll host is running in SCO's production" test "${HOST:-0}" -ge 1
+
 if [ "$FAILS" -ne 0 ]; then echo "SMOKE FAILED ($FAILS)"; exit 1; fi
 echo "SMOKE OK"
