@@ -1,0 +1,31 @@
+# Derived from intersystems-community/sco-community-setup-example (MIT, see NOTICE).
+# `docker compose up -d --build` is the whole install: the image carries SCO, our code and the
+# CrunchCo dataset (loaded at build time by iris.script -> HolidayRush.Setup:Run()).
+# Judges run fresh containers, so there is deliberately no durable volume (no ISC_DATA_DIRECTORY).
+name: ${COMPOSE_PROJECT_NAME:-holiday-rush}
+services:
+  sco:
+    build: .
+    image: holiday-rush-sco:local
+    hostname: sco
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "${HR_SUPERSERVER_PORT:-1972}:1972"
+
+  webgateway:
+    image: containers.intersystems.com/intersystems/webgateway:2026.1
+    init: true
+    hostname: webgateway
+    depends_on:
+      sco:
+        condition: service_healthy
+    ports:
+      - "${HR_WEB_PORT:-52773}:80"
+    environment:
+      - ISC_CSP_CONF_FILE=/webgateway-shared/CSP.conf
+      - ISC_CSP_INI_FILE=/webgateway-shared/CSP.ini
+    volumes:
+      - type: bind
+        source: ./webgateway
+        target: /webgateway-shared

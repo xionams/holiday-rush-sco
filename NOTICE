@@ -1,0 +1,10 @@
+Holiday Rush for SCO
+====================
+
+docker-compose.yml, and webgateway/CSP.ini and webgateway/CSP.conf, are derived from
+https://github.com/intersystems-community/sco-community-setup-example
+(Copyright (c) 2026 InterSystems Developer Community, MIT License; full text in LICENSE).
+
+The contest template https://github.com/isc-chlangle/sc-developer-contest-setup (pinned at
+commit 90f15b90705043aab2cd79092db925acc3604a62) supplies the CrunchCo dataset. The Dockerfile
+downloads it at build time; the CSV files are not stored in this repository.

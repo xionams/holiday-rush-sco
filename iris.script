@@ -1,0 +1,7 @@
+// Build-time install, run in namespace SC (iris session IRIS -U SC < iris.script).
+// The Dockerfile fails the build unless INSTALL-OK is printed.
+// Later tasks add one call each to HolidayRush.Setup:Run() rather than to this file.
+set sc = $system.OBJ.LoadDir("/opt/holidayrush/src", "ck", .errs, 1)
+if sc { set sc = ##class(HolidayRush.Setup).Run(1) }
+if sc { write "INSTALL-OK", ! } else { write "INSTALL-FAILED: ", $system.Status.GetErrorText(sc), ! }
+halt
