@@ -45,5 +45,44 @@ check "SCO Management Portal answers 200 ($SCO_UI)" http_200 "$SCO_UI"
 check "%UnitTest suite passes in the fresh install" scripts/test.sh HolidayRush.Tests
 # --- later tasks append assertions below this line ---
 
+# --- Task 4: REST API, called without credentials (the web app is unauthenticated, read-only) ---
+API=$BASE/api/holidayrush/v1
+BIZ=2026-12-11
+# An item that really has a lot expiring well beyond the window (the first such product in the data).
+ITEM=$(docker compose -p "$HR_PROJECT" exec -T sco iris session IRIS -U "$NS" 2>/dev/null <<'EOS' | tr -d '\r' | sed -n 's/^HR-ITEM://p' | head -1
+set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT TOP 1 productId FROM SC_Data.ProductInventory WHERE quantity > 0 AND expirationDate > '2027-01-15' ORDER BY productId")
+if rs.%Next() { write "HR-ITEM:", rs.%GetData(1), ! }
+halt
+EOS
+)
+echo "== API checks with item '$ITEM'"
+code() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
+jtype() { curl -s -D - -o /dev/null "$1" | tr -d '\r' | grep -qi '^content-type: application/json'; }
+HEALTH=$(curl -s "$API/health" || true)
+check "health: 200" test "$(code "$API/health")" = 200
+check "health: valid JSON with status ok and businessDate $BIZ" \
+  test "$(echo "$HEALTH" | jq -r '[.status, .businessDate] | join(" ")' 2>/dev/null)" = "ok $BIZ"
+check "next-lot $ITEM: 200" test -n "$ITEM" -a "$(code "$API/items/$ITEM/next-lot")" = 200
+NEXT=$(curl -s "$API/items/$ITEM/next-lot?asOf=$BIZ" || true)
+LIMIT=$(date -u -d "$BIZ + 21 days" +%F)
+check "next-lot $ITEM: lot.expiry > asOf+21 ($LIMIT)" \
+  test "$(echo "$NEXT" | jq -r --arg l "$LIMIT" '.lot.expiry[0:10] > $l' 2>/dev/null)" = true
+check "next-lot: echoes itemId and asOf" \
+  test "$(echo "$NEXT" | jq -r '[.itemId, .asOf] | join(" ")' 2>/dev/null)" = "$ITEM $BIZ"
+check "next-lot NO-SUCH-ITEM: 404" test "$(code "$API/items/NO-SUCH-ITEM/next-lot")" = 404
+check "next-lot NO-SUCH-ITEM: JSON error body" \
+  test "$(curl -s "$API/items/NO-SUCH-ITEM/next-lot" | jq -r .error 2>/dev/null)" = "item not found"
+check "next-lot no%2Fsuch: 404" test "$(code "$API/items/no%2Fsuch/next-lot")" = 404
+LOWER=$(echo "$ITEM" | tr 'A-Z' 'a-z')
+check "next-lot $LOWER (lowercase of a real id): 404, ids are case-sensitive" \
+  test "$(code "$API/items/$LOWER/next-lot")" = 404
+check "next-lot asOf=2026-13-01: 400" test "$(code "$API/items/$ITEM/next-lot?asOf=2026-13-01")" = 400
+check "next-lot asOf=2026-13-01: JSON error body" \
+  test "$(curl -s "$API/items/$ITEM/next-lot?asOf=2026-13-01" | jq -r .error 2>/dev/null)" = "invalid asOf, expected YYYY-MM-DD"
+check "unmatched route: 404 JSON" bash -c "[ \"\$(curl -s -o /dev/null -w '%{http_code}' '$API/nope')\" = 404 ] && curl -s '$API/nope' | jq -e .error"
+check "wrong method (POST health): 405 JSON" bash -c "[ \"\$(curl -s -o /dev/null -w '%{http_code}' -X POST '$API/health')\" = 405 ] && curl -s -X POST '$API/health' | jq -e .error"
+check "errors are Content-Type application/json" jtype "$API/items/NO-SUCH-ITEM/next-lot"
+check "no CORS header on responses" bash -c "! curl -s -D - -o /dev/null '$API/health' | grep -qi '^access-control-allow-origin'"
+
 if [ "$FAILS" -ne 0 ]; then echo "SMOKE FAILED ($FAILS)"; exit 1; fi
 echo "SMOKE OK"

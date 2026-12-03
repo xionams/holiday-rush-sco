@@ -14,7 +14,11 @@ ClassMethod LotsForItem(pItemId As %String) As %DynamicArray
 ClassMethod ItemExists(pItemId As %String) As %Boolean
 {
     if pItemId = "" quit 0
-    quit ..Query("SELECT 1 FROM SC_Data.Product WHERE uid = ?", pItemId).%Next()
+    // SQL compares uid case-insensitively (SQLUPPER collation); item ids are exact, case-sensitive uids.
+    set rs = ..Query("SELECT uid FROM SC_Data.Product WHERE uid = ?", pItemId)
+    set found = 0
+    while 'found && rs.%Next() { set found = (rs.%GetData(1) = pItemId) }
+    quit found
 }
 
 /// Same rows as LotsForItem for every item, plus unitValue (inventoryValue / quantity, "" when unknown).

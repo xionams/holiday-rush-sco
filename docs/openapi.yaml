@@ -1,0 +1,131 @@
+openapi: 3.0.3
+info:
+  title: Holiday Rush - Next-Expiring Lot API
+  version: "1"
+  description: |
+    Which lot of an item should be picked next, by first-expiring-first-out with a 21-day safety window.
+    Lots expiring on or before asOf+21 days are excluded, as are lots with no stock, no expiry date, or that have already expired.
+    The API is read-only, unauthenticated and same-origin (no CORS headers). Every response, errors included, is JSON.
+servers:
+  - url: http://localhost:52773/api/holidayrush/v1
+paths:
+  /health:
+    get:
+      summary: Liveness check and the current business date
+      operationId: health
+      responses:
+        "200":
+          description: The service is up.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, businessDate]
+                properties:
+                  status: { type: string, enum: [ok] }
+                  businessDate: { type: string, format: date, example: "2026-12-11" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /items/{itemId}/next-lot:
+    get:
+      summary: The next-expiring lot of an item
+      description: |
+        Lots expiring on or before asOf+21 days are excluded. Among the rest, the earliest expiry wins
+        (ties: larger quantity, then lot id). When no lot qualifies, `lot` is null and `reason` explains why.
+      operationId: nextLot
+      parameters:
+        - name: itemId
+          in: path
+          required: true
+          description: Exact, case-sensitive item (product) id, e.g. PART001. `part001` is a 404.
+          schema: { type: string }
+        - name: asOf
+          in: query
+          required: false
+          description: The date to evaluate against. Defaults to the business date.
+          schema: { type: string, format: date, example: "2026-12-11" }
+      responses:
+        "200":
+          description: The item exists. `lot` is null when no lot qualifies.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NextLot" }
+              examples:
+                lot:
+                  value:
+                    itemId: PART001
+                    asOf: "2026-12-11"
+                    lot:
+                      lotId: 179458b8-4e8d-4c9a-9d5d-e45fe68c8012
+                      itemId: PART001
+                      locationId: LOC-WARE-001
+                      quantity: 10
+                      expiry: "2028-01-14"
+                      daysToExpiry: 399
+                    excluded: { expired: 0, within3Weeks: 0, noStock: 1, noExpiry: 0 }
+                noLot:
+                  value:
+                    itemId: PART001
+                    asOf: "2030-01-01"
+                    lot: null
+                    excluded: { expired: 7, within3Weeks: 0, noStock: 1, noExpiry: 0 }
+                    reason: "No lot qualifies: 7 expired, 1 without stock."
+        "400":
+          description: asOf is not a valid YYYY-MM-DD date.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: "invalid asOf, expected YYYY-MM-DD" }
+        "404":
+          description: No item with this exact id.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: item not found, itemId: NO-SUCH-ITEM }
+        "500": { $ref: "#/components/responses/InternalError" }
+components:
+  responses:
+    InternalError:
+      description: Unexpected error. No detail is returned; it is written to the IRIS log.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { error: internal error }
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string }
+        itemId: { type: string, description: Present on item-not-found. }
+      description: Unmatched routes answer 404 `{"error":"not found"}`, wrong methods 405 `{"error":"method not allowed"}`.
+    Lot:
+      type: object
+      required: [lotId, itemId, locationId, quantity, expiry, daysToExpiry]
+      properties:
+        lotId: { type: string }
+        itemId: { type: string }
+        locationId: { type: string }
+        quantity: { type: number }
+        expiry: { type: string, format: date }
+        daysToExpiry: { type: integer, description: Whole days from asOf to expiry (always above 21). }
+    Excluded:
+      type: object
+      description: How many of the item's lots were ruled out, each counted once under its first failing check.
+      required: [expired, within3Weeks, noStock, noExpiry]
+      properties:
+        expired: { type: integer, description: Expiry on or before asOf. }
+        within3Weeks: { type: integer, description: Expiry after asOf but on or before asOf+21 days. }
+        noStock: { type: integer }
+        noExpiry: { type: integer }
+    NextLot:
+      type: object
+      required: [itemId, asOf, lot, excluded]
+      properties:
+        itemId: { type: string }
+        asOf: { type: string, format: date }
+        lot:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/Lot"
+        excluded: { $ref: "#/components/schemas/Excluded" }
+        reason: { type: string, description: Only when lot is null. }
