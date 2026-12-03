@@ -5,7 +5,8 @@ Class HolidayRush.Tests.Warehouse Extends %UnitTest.TestCase
 
 Method %OnBeforeAllTests() As %Status
 {
-    quit ##class(HolidayRush.Setup).SetupBI()
+    // Builds the facts, both cubes, the KPIs and the dashboard here, so no test depends on the image build.
+    quit ##class(HolidayRush.Setup).SetupWarehouse()
 }
 
 ClassMethod AsOf() As %Date
@@ -74,9 +75,11 @@ ClassMethod MdxValue(pMdx As %String) As %String
 Method TestSOLineFactsMatchAccessAndAreIdempotent()
 {
     set expected = ##class(HolidayRush.Data.Access).SalesOrderLines().%Size()
+    set expected2 = ##class(HolidayRush.Data.Access).AllLots().%Size()
     do $$$AssertEquals(..Scalar("SELECT COUNT(*) FROM HolidayRush_Facts.SOLine"), expected, "one row per sales order line")
-    do $$$AssertStatusOK(##class(HolidayRush.Facts.Builder).BuildSOLines(..AsOf()), "rebuild SO lines")
-    do $$$AssertStatusOK(##class(HolidayRush.Facts.Builder).BuildLots(..AsOf()), "rebuild lots")
+    do $$$AssertStatusOK(##class(HolidayRush.Setup).SetupWarehouse(), "SetupWarehouse again (facts, cubes, KPIs, dashboard)")
+    do $$$AssertEquals(..MdxValue("SELECT {[Measures].[LinesCounted]} ON 0 FROM [HolidayRushSales]"), ..Scalar("SELECT COUNT(*) FROM HolidayRush_Facts.SOLine WHERE IsCounted = 1"), "sales cube is rebuilt over the same facts")
+    do $$$AssertEquals(..MdxValue("SELECT {[Measures].[LotCount]} ON 0 FROM [HolidayRushInventory]"), expected2, "inventory cube is rebuilt over the same facts")
     do $$$AssertEquals(..Scalar("SELECT COUNT(*) FROM HolidayRush_Facts.SOLine"), expected, "building twice keeps the SO line count")
     do $$$AssertEquals(..Scalar("SELECT COUNT(*) FROM HolidayRush_Facts.LotSnapshot"), ##class(HolidayRush.Data.Access).AllLots().%Size(), "building twice keeps the lot count")
 }
