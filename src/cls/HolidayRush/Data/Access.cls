@@ -1,0 +1,125 @@
+/// The only place that names SCO tables. Every list method returns a %DynamicArray of
+/// %DynamicObject rows with the documented keys; the table and column rules are in
+/// docs/data-model.md. Dates leave here as ODBC dates (YYYY-MM-DD) or "".
+Class HolidayRush.Data.Access
+{
+
+/// Lots of one item, one per ProductInventory row.
+ClassMethod LotsForItem(pItemId As %String) As %DynamicArray
+{
+    quit ..Lots(" WHERE productId = ?", pItemId)
+}
+
+ClassMethod ItemExists(pItemId As %String) As %Boolean
+{
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT 1 FROM SC_Data.Product WHERE uid = ?", pItemId)
+    quit rs.%Next()
+}
+
+/// Same rows as LotsForItem for every item, plus unitValue (inventoryValue / quantity, "" when unknown).
+ClassMethod AllLots() As %DynamicArray
+{
+    quit ..Lots("", , 1)
+}
+
+ClassMethod PurchaseOrderLines() As %DynamicArray
+{
+    set sql = "SELECT l.uid, l.purchaseOrderId, p.supplierId, s.name, l.productId, l.quantity, " _
+        "p.requestedDeliveryDate, r.qty, r.lastDate " _
+        "FROM SC_Data.PurchaseOrderLine l " _
+        "JOIN SC_Data.PurchaseOrder p ON p.uid = l.purchaseOrderId " _
+        "LEFT JOIN SC_Data.Supplier s ON s.uid = p.supplierId " _
+        "LEFT JOIN (SELECT sl.purchaseOrderLineId lid, SUM(sl.quantityShipped) qty, MAX(sh.actualTimeOfArrival) lastDate " _
+        "FROM SC_Data.SupplyShipmentLine sl JOIN SC_Data.SupplyShipment sh ON sh.uid = sl.supplyShipmentId " _
+        "WHERE sh.actualTimeOfArrival IS NOT NULL GROUP BY sl.purchaseOrderLineId) r ON r.lid = l.uid " _
+        "ORDER BY l.purchaseOrderId, l.uid"
+    set rs = ..Query(sql), out = []
+    while rs.%Next() {
+        do out.%Push({
+            "poId": (rs.%GetData(2)), "lineId": (rs.%GetData(1)), "supplierId": (rs.%GetData(3)),
+            "supplierName": (rs.%GetData(4)), "itemId": (rs.%GetData(5)),
+            "orderedQty": (..Num(rs.%GetData(6))), "receivedQty": (..Num(rs.%GetData(8))),
+            "expectedDate": (..Day(rs.%GetData(7))), "lastReceiptDate": (..Day(rs.%GetData(9)))
+        })
+    }
+    quit out
+}
+
+/// promisedDate is the order's committed delivery date, else its requested one.
+/// shippedQty/shippedDate cover only sales shipments that have arrived.
+ClassMethod SalesOrderLines() As %DynamicArray
+{
+    set sql = "SELECT l.uid, l.salesOrderId, o.customerId, l.productId, pr.name, l.quantity, l.""value"", " _
+        "COALESCE(o.committedDeliveryDate, o.requestedDeliveryDate), r.qty, r.lastDate " _
+        "FROM SC_Data.SalesOrderLine l " _
+        "JOIN SC_Data.SalesOrder o ON o.uid = l.salesOrderId " _
+        "LEFT JOIN SC_Data.Product pr ON pr.uid = l.productId " _
+        "LEFT JOIN (SELECT sl.salesOrderLineId lid, SUM(sl.quantityShipped) qty, MAX(sh.actualTimeOfArrival) lastDate " _
+        "FROM SC_Data.SalesShipmentLine sl JOIN SC_Data.SalesShipment sh ON sh.uid = sl.salesShipmentId " _
+        "WHERE sh.actualTimeOfArrival IS NOT NULL GROUP BY sl.salesOrderLineId) r ON r.lid = l.uid " _
+        "ORDER BY l.salesOrderId, l.uid"
+    set rs = ..Query(sql), out = []
+    while rs.%Next() {
+        do out.%Push({
+            "soId": (rs.%GetData(2)), "lineId": (rs.%GetData(1)), "customerId": (rs.%GetData(3)),
+            "itemId": (rs.%GetData(4)), "productName": (rs.%GetData(5)),
+            "qty": (..Num(rs.%GetData(6))), "amount": (..Num(rs.%GetData(7))),
+            "promisedDate": (..Day(rs.%GetData(8))), "shippedDate": (..Day(rs.%GetData(10))),
+            "shippedQty": (..Num(rs.%GetData(9)))
+        })
+    }
+    quit out
+}
+
+/// Locations of type Warehouse; latitude/longitude are "" when absent.
+ClassMethod Warehouses() As %DynamicArray
+{
+    set rs = ..Query("SELECT uid, name, latitude, longitude FROM SC_Data.Location WHERE type = 'Warehouse' ORDER BY uid"), out = []
+    while rs.%Next() {
+        do out.%Push({
+            "warehouseId": (rs.%GetData(1)), "name": (rs.%GetData(2)),
+            "latitude": (rs.%GetData(3)), "longitude": (rs.%GetData(4))
+        })
+    }
+    quit out
+}
+
+ClassMethod Lots(pWhere As %String, pItemId As %String = "", pWithValue As %Boolean = 0) As %DynamicArray
+{
+    set rs = ..Query("SELECT uid, productId, siteLocationId, quantity, expirationDate, inventoryValue " _
+        "FROM SC_Data.ProductInventory" _ pWhere _ " ORDER BY productId, uid", pItemId), out = []
+    while rs.%Next() {
+        set row = {
+            "lotId": (rs.%GetData(1)), "itemId": (rs.%GetData(2)), "locationId": (rs.%GetData(3)),
+            "quantity": (..Num(rs.%GetData(4))), "expiry": (..Day(rs.%GetData(5)))
+        }
+        if pWithValue {
+            set qty = +rs.%GetData(4), val = rs.%GetData(6)
+            do row.%Set("unitValue", $select((val = "") || (qty = 0): "", 1: val / qty))
+        }
+        do out.%Push(row)
+    }
+    quit out
+}
+
+/// Runs a SELECT; a SQL error is thrown, never swallowed into an empty list.
+ClassMethod Query(pSql As %String, pArg As %String = "") As %SQL.StatementResult [ Private ]
+{
+    set rs = $select(pArg = "": ##class(%SQL.Statement).%ExecDirect(, pSql), 1: ##class(%SQL.Statement).%ExecDirect(, pSql, pArg))
+    if rs.%SQLCODE < 0 throw ##class(%Exception.General).%New("HolidayRush.Data.Access", rs.%SQLCODE, , rs.%Message)
+    quit rs
+}
+
+/// "2026-12-11 08:30:00" -> "2026-12-11"; null -> "".
+ClassMethod Day(pTimestamp As %String) As %String [ Private ]
+{
+    quit $extract(pTimestamp, 1, 10)
+}
+
+/// SQL null -> 0 for quantities and amounts.
+ClassMethod Num(pValue As %String) As %Numeric [ Private ]
+{
+    quit +pValue
+}
+
+}
