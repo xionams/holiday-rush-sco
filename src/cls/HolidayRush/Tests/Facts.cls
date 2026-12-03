@@ -107,4 +107,26 @@ Method TestKpiRegisteredOnce()
     do $$$AssertEquals(+val.values.%Get(0).value, 18.6, "KPI value is the overall late %")
 }
 
+/// SCO's own KPI API, expanded by supplier (what GET .../kpi/values/{name}?expandDimension=supplier does).
+Method TestKpiExpandedBySupplier()
+{
+    do $$$AssertStatusOK(##class(HolidayRush.Setup).SetupBI(), "SetupBI")
+    set exp("SUP-0001") = 7.2, exp("SUP-0002") = 37.6, exp("SUP-0003") = 13.4
+    set exp("SUP-0004") = 10, exp("SUP-0005") = 39.8, exp("SUP-0006") = 2.8
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT uid, name FROM SC_Data.Supplier")
+    while rs.%Next() { set late(rs.%GetData(2)) = $get(exp(rs.%GetData(1))) }
+    if '$isobject($get(%response)) set %response = ##class(%CSP.Response).%New()
+    if '$isobject($get(%request)) set %request = ##class(%CSP.Request).%New()
+    do %request.Set("expandDimension", "supplier")
+    set val = ##class(SC.Core.API.KPI.KpiApiImpl).GetKpiValue("HolidayRushSupplierOnTime")
+    do $$$AssertEquals(val.expandDimension, "supplier", "response is expanded by supplier")
+    do $$$AssertEquals(val.values.%Size(), 6, "six supplier values")
+    set it = val.values.%GetIterator()
+    while it.%GetNext(.k, .v) {
+        do $$$AssertTrue($data(late(v.label)), "known supplier label " _ v.label)
+        do $$$AssertTrue($zabs(v.value - $get(late(v.label))) < 0.1, v.label _ " late % " _ v.value _ " expected " _ $get(late(v.label)))
+    }
+    kill %request
+}
+
 }
