@@ -3,8 +3,8 @@
 /// (case and separators ignored, plural -> singular), a header is named after its column, and the
 /// primary key column uid is read from an ID (or uid) header. Rows whose uid is already present are
 /// skipped, so a second Load() adds nothing. Nothing is guessed: a file that matches no table, or a
-/// header that matches no column, is logged and its data is not loaded; rows SCO rejects (a required
-/// column with no matching header) are counted and logged, and do not fail the install.
+/// header needs an entry in the Map below (or an identical column name); anything unaccounted for, any row
+/// SCO rejects and any blank/duplicate uid makes Load() return an error: no silent partial dataset.
 Class HolidayRush.Dataset
 {
 
@@ -111,37 +111,46 @@ ClassMethod Order(ByRef files, Output ordered) [ Private ]
 
 ClassMethod LoadFile(file As %String, table As %String, verbose As %Boolean) As %Status [ Private ]
 {
-    set sc = $$$OK, added = 0, skipped = 0, failed = 0, inTx = 0
+    set sc = $$$OK, added = 0, skipped = 0, failed = 0, lost = 0, inTx = 0
     try {
         do ..Columns(table, .writable, .types)
         set stream = ##class(%Stream.FileCharacter).%New()
         $$$ThrowOnError(stream.LinkToFile(file))
         set header = ..ReadRecord(stream)
-        // pass 1: the key. UID beats ID, as in Workbench (an export has both; ID is then the row id).
-        set keyIndex = 0
-        for name = "uid", "id" {
-            for i = 1:1:$listlength(header) {
-                if (keyIndex = 0) && (..Normalize($listget(header, i)) = name) set keyIndex = i
-            }
-            quit:keyIndex
-        }
         set label = ##class(%File).GetFilename(file)
-        if 'keyIndex {
-            if verbose write "HolidayRush.Dataset: ", label, " has no ID/uid header; not loaded into ", table, !
-            quit
-        }
-        // pass 2: every other header that names a writable column of the table.
-        set cols = $lb("uid"), idx = $lb(keyIndex), unmapped = ""
+        // Resolve every header: explicit Map entry, else identical column name (case/separators ignored).
+        // A header that is neither mapped, identical, nor listed as dropped is an error, never a silent skip.
+        do ..LoadMap(.map)
+        set cols = "", idx = "", keyIndex = 0, unresolved = "", dropped = ""
         for i = 1:1:$listlength(header) {
-            continue:i=keyIndex
-            set column = $get(writable(..Normalize($listget(header, i))))
-            if (column = "") || (column = "uid") || ($listfind(cols, column)) {
-                set unmapped = unmapped _ $lb($listget(header, i))
+            set h = $listget(header, i), entry = $get(map($zconvert(label, "L"), $zconvert(h, "L")))
+            if entry = "" {
+                set norm = ..Normalize(h)
+                set entry = $get(writable(norm))
+                if (entry = "") && ((norm = "uid") || (norm = "id")) set entry = "uid"
+            }
+            if entry = "" { set unresolved = unresolved _ $lb(h) continue }
+            if entry = "-" { set dropped = dropped _ $lb(h) continue }
+            // UID beats ID when a file has both (an export carries the row id in ID)
+            if (entry = "uid") {
+                if (keyIndex '= 0) && (..Normalize($listget(header, keyIndex)) = "uid") continue
+                set keyIndex = i
                 continue
             }
-            set cols = cols _ $lb(column), idx = idx _ $lb(i)
+            if '$data(writable(..Normalize(entry))) || $listfind(cols, entry) {
+                set unresolved = unresolved _ $lb(h _ "->" _ entry) continue
+            }
+            set cols = cols _ $lb(entry), idx = idx _ $lb(i)
         }
-        if verbose && $listlength(unmapped) write "HolidayRush.Dataset: ", label, " -> ", table, ": headers with no column, not loaded: ", $listtostring(unmapped, ", "), !
+        if unresolved '= "" $$$ThrowStatus($$$ERROR($$$GeneralError, label _ ": headers with no column mapping: " _ $listtostring(unresolved, ", ")))
+        if 'keyIndex $$$ThrowStatus($$$ERROR($$$GeneralError, label _ ": no key header (ID, uid or a Map entry to uid)"))
+        set cols = $lb("uid") _ cols, idx = $lb(keyIndex) _ idx
+        // Location: also split Coordinates "lat, lon" into latitude and longitude (coordinates kept as given)
+        set coordAt = $listfind(cols, "coordinates"), derived = 0
+        if (table = "Location") && coordAt {
+            set cols = cols _ $lb("latitude", "longitude"), derived = 1
+        }
+        if verbose && $listlength(dropped) write "HolidayRush.Dataset: ", label, " -> ", table, ": dropped by design: ", $listtostring(dropped, ", "), !
 
         set marks = ""
         for i = 1:1:$listlength(cols) { set marks = marks _ $select(i > 1: ",", 1: "") _ "?" }
@@ -157,33 +166,49 @@ ClassMethod LoadFile(file As %String, table As %String, verbose As %Boolean) As 
             set row = ..ReadRecord(stream)
             continue:row=""
             set uid = $zstrip($listget(row, keyIndex), "<>W")
-            if (uid = "") || $data(seen(uid)) { set skipped = skipped + 1 continue }
+            if (uid = "") || $data(seen(uid)) { set lost = lost + 1 continue }
             set seen(uid) = ""
             set r = exists.%Execute(uid)
             if r.%Next() { set skipped = skipped + 1 continue }
             kill args
             set args = $listlength(cols)
-            for c = 1:1:args {
+            for c = 1:1:$listlength(idx) {
                 set args(c) = ..Cell($listget(row, $listget(idx, c)), $get(types($listget(cols, c))))
+            }
+            if derived {
+                set coords = $listget(row, $listget(idx, coordAt))
+                set args($listlength(idx) + 1) = $zstrip($piece(coords, ",", 1), "<>W"), args($listlength(idx) + 2) = $zstrip($piece(coords, ",", 2), "<>W")
             }
             set r = insert.%Execute(args...)
             if r.%SQLCODE < 0 {
-                // e.g. a required column whose header matched nothing. Reported, never silent, and not fatal:
-                // the rest of the install must still complete.
                 set failed = failed + 1
-                if verbose && (failed = 1) write "HolidayRush.Dataset: ", label, " row ", uid, " NOT LOADED: SQLCODE ", r.%SQLCODE, " ", r.%Message, !
+                if verbose && (failed = 1) write "HolidayRush.Dataset: ", label, " row ", uid, " REJECTED: SQLCODE ", r.%SQLCODE, " ", r.%Message, !
                 continue
             }
             set added = added + 1
         }
         tcommit
         set inTx = 0
-        if verbose write "HolidayRush.Dataset: ", label, " -> ", ..#SCHEMA, ".", table, ": added ", added, ", already present/blank/duplicate ", skipped, ", rejected by SCO ", failed, !
+        // never a silent partial dataset: every CSV row must be in the table
+        if failed || lost set sc = $$$ERROR($$$GeneralError, label _ ": " _ failed _ " rows rejected by SCO, " _ lost _ " rows with blank or duplicate uid; the dataset is incomplete")
+        if verbose write "HolidayRush.Dataset: ", label, " -> ", ..#SCHEMA, ".", table, ": added ", added, ", already present/blank/duplicate ", skipped, ", rejected by SCO ", failed, ", blank/duplicate uid ", lost, !
     } catch ex {
         trollback:inTx
         set sc = ex.AsStatus()
     }
     quit sc
+}
+
+/// map(lowercase file, lowercase header) = column, or "-" for a header dropped on purpose.
+ClassMethod LoadMap(Output map) [ Private ]
+{
+    kill map
+    set stream = ##class(%Dictionary.CompiledXData).%OpenId($classname() _ "||Map").Data
+    while 'stream.AtEnd {
+        set line = $zstrip(stream.ReadLine(), "<>W")
+        if (line = "") || ($extract(line) = "#") || ($extract(line) = "<") continue
+        set map($zconvert($zstrip($piece(line, "|", 1), "<>W"), "L"), $zconvert($zstrip($piece(line, "|", 2), "<>W"), "L")) = $zstrip($piece(line, "|", 3), "<>W")
+    }
 }
 
 /// writable(normalizedColumn) = column name; types(column) = UPPERCASE SQL type.
@@ -250,4 +275,72 @@ ClassMethod ReadRecord(stream As %Stream.FileCharacter) As %List [ Private ]
     quit fields
 }
 
+
+/// CSV header -> SC_Data column, one line per header whose name differs from its column:
+///   file.csv | Header | column            (column "uid" = the primary key)
+///   file.csv | Header | -  | reason       (dropped on purpose; SC_Data has nowhere to put it)
+/// Headers that equal a column name (ignoring case and separators) need no line. Documented in docs/data-model.md.
+XData Map [ MimeType = text/plain ]
+{
+BOM.csv | bomid | uid
+customers.csv | PrimaryLocation | primaryLocationId
+suppliers.csv | PrimaryLocation | primaryLocationId
+demandPlan.csv | Product | productId
+demandPlan.csv | Location | locationId
+demandPlan.csv | PeriodLength | timeFrameDays
+inventoryThresholds.csv | LocationId | siteLocationId
+inventoryThresholds.csv | UpperThreshold | quantityUpperThreshold
+inventoryThresholds.csv | LowerThreshold | quantityLowerThreshold
+locations.csv | State | stateProvince
+locations.csv | Zip | postalCode
+productInventory.csv | LocationId | siteLocationId
+productInventory.csv | UoM | quantityUom
+products.csv | Brand | productBrand
+products.csv | Category | productCategory
+products.csv | Family | productFamily
+products.csv | ImageUrl | - | SC_Data.Product has no image column (and the CSV values are currency codes)
+purchaseOrders.csv | Status | orderStatus
+purchaseOrders.csv | PlacedDate | orderPlacedDate
+purchaseOrders.csv | ShipTo | shipToLocationId
+purchaseOrders.csv | ValueCurrency | orderCurrency
+purchaseOrders.csv | RequestShipDate | requestedShipDate
+salesOrders.csv | Status | orderStatus
+salesOrders.csv | Type | - | SC_Data.SalesOrder has no type column
+salesOrders.csv | PlacedDate | orderPlacedDate
+salesOrders.csv | ShipTo | shipToLocationId
+salesOrders.csv | ValueCurrency | orderCurrency
+salesOrders.csv | RequestShipDate | requestedShipDate
+purchaseOrderLines.csv | OrderId | purchaseOrderId
+purchaseOrderLines.csv | UoM | unitOfMeasure
+purchaseOrderLines.csv | Currency | valueCurrency
+salesOrderLines.csv | OrderId | salesOrderId
+salesOrderLines.csv | UoM | unitOfMeasure
+salesOrderLines.csv | Currency | valueCurrency
+supplyShipments.csv | OriginId | originLocationId
+supplyShipments.csv | DestinationId | destinationLocationId
+supplyShipments.csv | ShipDate | actualShipDate
+supplyShipments.csv | ETA | estimatedTimeOfArrival
+supplyShipments.csv | DeliveryDate | actualTimeOfArrival
+supplyShipments.csv | RequestedDeliveryDate | requestedTimeOfArrival
+supplyShipments.csv | CommittedDeliveryDate | committedTimeOfArrival
+salesShipments.csv | OriginId | originLocationId
+salesShipments.csv | DestinationId | destinationLocationId
+salesShipments.csv | ShipDate | actualShipDate
+salesShipments.csv | ETA | estimatedTimeOfArrival
+salesShipments.csv | DeliveryDate | actualTimeOfArrival
+salesShipments.csv | RequestedDeliveryDate | requestedTimeOfArrival
+salesShipments.csv | CommittedDeliveryDate | committedTimeOfArrival
+supplyShipmentLines.csv | ShipmentId | supplyShipmentId
+supplyShipmentLines.csv | OrderLineId | purchaseOrderLineId
+supplyShipmentLines.csv | OrderId | purchaseOrderId
+supplyShipmentLines.csv | OrderLineNumber | purchaseOrderLineNumber
+supplyShipmentLines.csv | Quantity | quantityShipped
+supplyShipmentLines.csv | UoM | unitOfMeasure
+salesShipmentLines.csv | ShipmentId | salesShipmentId
+salesShipmentLines.csv | OrderLineId | salesOrderLineId
+salesShipmentLines.csv | OrderId | salesOrderId
+salesShipmentLines.csv | OrderLineNumber | salesOrderLineNumber
+salesShipmentLines.csv | Quantity | quantityShipped
+salesShipmentLines.csv | UoM | unitOfMeasure
+}
 }

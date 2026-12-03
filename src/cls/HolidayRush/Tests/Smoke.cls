@@ -19,6 +19,17 @@ Method TestDatasetLoadedAndIdempotent()
     do $$$AssertEquals(..Count("SC_Data.PurchaseOrderLine"), 2974, "PurchaseOrderLine rows after second Run()")
 }
 
+/// The columns later tasks depend on must really be filled, not just the uids.
+Method TestKeyColumnsMapped()
+{
+    do $$$AssertStatusOK(##class(HolidayRush.Setup).Run(), "Run()")
+    do $$$AssertEquals(..Count("SC_Data.ProductInventory"), 120, "ProductInventory rows")
+    do $$$AssertEquals(..Count("SC_Data.ProductInventory WHERE siteLocationId IS NULL OR siteLocationId = ''"), 0, "ProductInventory rows without siteLocationId")
+    do $$$AssertEquals(..Count("SC_Data.SupplyShipmentLine"), 2786, "SupplyShipmentLine rows")
+    do $$$AssertEquals(..Count("SC_Data.SupplyShipmentLine WHERE purchaseOrderLineId IS NULL OR purchaseOrderLineId = ''"), 0, "SupplyShipmentLine rows without purchaseOrderLineId")
+    do $$$AssertEquals(..Count("SC_Data.PurchaseOrder WHERE requestedDeliveryDate IS NULL"), 0, "PurchaseOrder rows without requestedDeliveryDate")
+}
+
 ClassMethod Count(table As %String) As %Integer
 {
     set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) FROM " _ table)

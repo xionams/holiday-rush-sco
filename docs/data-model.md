@@ -6,28 +6,28 @@
 
 ## CSV load (`HolidayRush.Dataset`)
 
-Strict Workbench convention: file name = table, header = column (case and separators ignored), `ID`/`uid` header = `uid`.
-Nothing is mapped by guess. Rows loaded (CSV lines minus header = table count), idempotent on `uid`:
+A header becomes a column by an entry in the `Map` XData of `src/cls/HolidayRush/Dataset.cls` (the single source of truth), or
+by having the same name as a column (case and separators ignored). `ID`/`uid` is the primary key `uid`. A header that is neither,
+a row SCO rejects, or a blank/duplicate uid makes `Setup.Run()` return an error: no silent partial dataset. Idempotent on `uid`.
 
-| Table | Rows | Table | Rows |
-|---|---|---|---|
-| Carrier | 3 | PurchaseOrder | 1510 |
-| Location | 17 | PurchaseOrderLine | 2974 |
-| Customer | 10 | SalesOrder | 3620 |
-| Product | 24 | SalesOrderLine | 7161 |
-| DemandPlan | 38 | SalesShipment | 4204 |
-| Supplier | 6 | SalesShipmentLine | 6625 |
-| SupplyShipment | 1777 | SupplyShipmentLine | 2786 |
+All 17 CSVs load completely; table rows = CSV lines minus header: Carrier 3, Location 17, Customer 10, Product 24, BOM 39,
+DemandPlan 38, InventoryThreshold 24, ProductInventory 120, SalesOrder 3620, SalesOrderLine 7161, SalesShipment 4204,
+SalesShipmentLine 6625, Supplier 6, PurchaseOrder 1510, PurchaseOrderLine 2974, SupplyShipment 1777, SupplyShipmentLine 2786.
 
-Not loaded: `BOM.csv` (key header is `bomid`, no ID/uid), `inventoryThresholds.csv` and `productInventory.csv` (SCO requires `siteLocationId`; the CSV header is `LocationId`).
+Header to column, where the names differ (every other header equals its column):
 
-Headers that match no column (their values are NOT in SC_Data yet), per file:
+- BOM: bomid -> uid. customers, suppliers: PrimaryLocation -> primaryLocationId.
+- demandPlan: Product -> productId, Location -> locationId, PeriodLength -> timeFrameDays.
+- inventoryThresholds: LocationId -> siteLocationId, UpperThreshold -> quantityUpperThreshold, LowerThreshold -> quantityLowerThreshold.
+- locations: State -> stateProvince, Zip -> postalCode. Also derived: Coordinates "lat, lon" fills latitude and longitude (coordinates kept as given).
+- productInventory: LocationId -> siteLocationId, UoM -> quantityUom.
+- products: Brand -> productBrand, Category -> productCategory, Family -> productFamily.
+- purchaseOrders: Status -> orderStatus, PlacedDate -> orderPlacedDate, ShipTo -> shipToLocationId, ValueCurrency -> orderCurrency, RequestShipDate -> requestedShipDate.
+- salesOrders: the same five as purchaseOrders.
+- purchaseOrderLines: OrderId -> purchaseOrderId, UoM -> unitOfMeasure, Currency -> valueCurrency. salesOrderLines: OrderId -> salesOrderId, UoM, Currency likewise.
+- supplyShipments and salesShipments: OriginId -> originLocationId, DestinationId -> destinationLocationId, ShipDate -> actualShipDate, ETA -> estimatedTimeOfArrival, DeliveryDate -> actualTimeOfArrival, RequestedDeliveryDate -> requestedTimeOfArrival, CommittedDeliveryDate -> committedTimeOfArrival.
+- supplyShipmentLines: ShipmentId -> supplyShipmentId, OrderLineId -> purchaseOrderLineId, OrderId -> purchaseOrderId, OrderLineNumber -> purchaseOrderLineNumber, Quantity -> quantityShipped, UoM -> unitOfMeasure.
+- salesShipmentLines: ShipmentId -> salesShipmentId, OrderLineId -> salesOrderLineId, OrderId -> salesOrderId, OrderLineNumber -> salesOrderLineNumber, Quantity -> quantityShipped, UoM -> unitOfMeasure.
 
-- locations: State, Zip. customers/suppliers: PrimaryLocation. products: Brand, Category, Family, ImageUrl.
-- demandPlan: Product, Location, PeriodLength. inventoryThresholds: LocationId, UpperThreshold, LowerThreshold. productInventory: LocationId, UoM.
-- purchaseOrders: Status, PlacedDate, ShipTo, ValueCurrency, RequestShipDate. salesOrders: Status, Type, PlacedDate, ShipTo, ValueCurrency, RequestShipDate.
-- purchaseOrderLines/salesOrderLines: OrderId, UoM, Currency.
-- supplyShipments/salesShipments: OriginId, DestinationId, ShipDate, ETA, DeliveryDate, RequestedDeliveryDate, CommittedDeliveryDate.
-- supplyShipmentLines/salesShipmentLines: ShipmentId, OrderLineId, OrderId, OrderLineNumber, Quantity, UoM.
-
-An explicit header-to-column alias map is a design decision for a later task; see the Task 1 report.
+Dropped on purpose (2): products.ImageUrl (SC_Data.Product has no image column; the CSV values are currency codes) and salesOrders.Type (SC_Data.SalesOrder has no type column).
+Note: SupplyShipment.DeliveryDate is `actualTimeOfArrival` (per ruling), 1667 of 1777 rows are filled; `deliveredDateTime` stays empty.
