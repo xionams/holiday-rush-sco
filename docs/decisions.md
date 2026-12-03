@@ -53,3 +53,10 @@ The planned thresholds already give a green/amber/red mix, so no tuning is neede
 ## D8. Warehouse dashboard built in code (2026-12-04)
 
 - No one can click through the BI UI here, so the pivots and the dashboard were generated with `%DeepSee.Dashboard.*` objects and exported as one container file (`src/dfi/HolidayRush-Warehouse.dashboard.DFI`). Setup imports it with replace on every run. Expiring % is by quantity (no inventory value in the data). Revenue ignores `CANCELLED` lines (none exist). KPI thresholds: expiring 10/20, late sales orders 5/15.
+
+## D9. Morning summary (2026-12-04)
+
+- `/morning` computes supplier and late-sales figures in memory for every asOf (one path, `Timeliness` over the Access lines, about 0.17 s per request), so the read-only `HolidayRushReader` never reads or writes the fact tables. Lots and issues are as of now, expiry days from asOf.
+- SCO ships no page for one issue or for the issue list (checked the web applications and the SC csp folder): `actions[].link` is the API's own `GET /issues/{uid}` and `links.issues` is null.
+- The role gained SELECT only on `SC_Data.Issue`, `HolidayRush_Humidity.Reading` and `HolidayRush_Humidity.Episode`.
+- Humidity per warehouse is the live stream when it has a reading, else the demo stream (`source` says which); `openEpisode` is the episode of that same stream.

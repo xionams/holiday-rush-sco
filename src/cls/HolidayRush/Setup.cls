@@ -69,14 +69,18 @@ ClassMethod SetupSSL() As %Status
 /// The app allows unauthenticated access only (no password login), so its requests run as UnknownUser.
 /// UnknownUser gets nothing by itself: the app's MatchRoles gives just HolidayRushReader for this app's requests.
 /// HolidayRushReader holds the database resource of the SC code/data database and SELECT on the SC_Data tables
-/// that HolidayRush.Data.Access reads. No %All, no %Developer, no write access to any SC_Data table.
+/// that HolidayRush.Data.Access reads (Issue included), plus SELECT on the two humidity tables the morning summary
+/// reads. No %All, no %Developer, no write access to any SC_Data table.
 ClassMethod SetupApi(verbose As %Boolean = 0) As %Status
 {
     set ns = $namespace, sc = $$$OK
     try {
         // SQL privileges are granted in the data namespace, before switching to %SYS for the security objects.
-        for t = "Product", "ProductInventory", "PurchaseOrderLine", "PurchaseOrder", "Supplier", "SupplyShipmentLine", "SupplyShipment", "SalesOrderLine", "SalesOrder", "SalesShipmentLine", "SalesShipment", "Location" {
+        for t = "Product", "ProductInventory", "PurchaseOrderLine", "PurchaseOrder", "Supplier", "SupplyShipmentLine", "SupplyShipment", "SalesOrderLine", "SalesOrder", "SalesShipmentLine", "SalesShipment", "Location", "Issue" {
             set tables($increment(tables)) = "SC_Data." _ t
+        }
+        for t = "Reading", "Episode" {
+            set tables($increment(tables)) = "HolidayRush_Humidity." _ t
         }
         set role = ..#ROLE
         new $namespace

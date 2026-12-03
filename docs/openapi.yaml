@@ -82,6 +82,58 @@ paths:
               schema: { $ref: "#/components/schemas/Error" }
               example: { error: item not found, itemId: NO-SUCH-ITEM }
         "500": { $ref: "#/components/responses/InternalError" }
+  /morning:
+    get:
+      summary: Everything Sam's Morning screen shows, in one response
+      description: |
+        Open actions, lots at risk, the lot to use next per item, supplier on-time, late sales orders and humidity.
+        Supplier and late-sales figures are computed in memory for `asOf`; nothing is written. Lots and issues are as
+        of now except that expiry days are counted from `asOf`. The humidity block is the live stream per warehouse,
+        or the demo stream where a warehouse has no live reading yet.
+      operationId: morning
+      parameters:
+        - name: asOf
+          in: query
+          required: false
+          description: The date to evaluate against. Defaults to the business date.
+          schema: { type: string, format: date, example: "2026-12-11" }
+      responses:
+        "200":
+          description: The morning summary.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Morning" }
+        "400":
+          description: asOf is not a valid YYYY-MM-DD date.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: "invalid asOf, expected YYYY-MM-DD" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /issues/{issueId}:
+    get:
+      summary: One SCO issue (the target of an action's `link`)
+      description: SCO ships no page that shows a single issue, so the morning summary links here.
+      operationId: issue
+      parameters:
+        - name: issueId
+          in: path
+          required: true
+          description: Exact, case-sensitive issue uid, e.g. HR-HUM-19.
+          schema: { type: string }
+      responses:
+        "200":
+          description: The issue, open or closed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Issue" }
+        "404":
+          description: No issue with this exact id.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: issue not found, issueId: NO-SUCH-ISSUE }
+        "500": { $ref: "#/components/responses/InternalError" }
 components:
   responses:
     InternalError:
@@ -97,6 +149,7 @@ components:
       properties:
         error: { type: string }
         itemId: { type: string, description: Present on item-not-found. }
+        issueId: { type: string, description: Present on issue-not-found. }
       description: Unmatched routes answer 404 `{"error":"not found"}`, wrong methods 405 `{"error":"method not allowed"}`.
     Lot:
       type: object
@@ -129,3 +182,122 @@ components:
             - $ref: "#/components/schemas/Lot"
         excluded: { $ref: "#/components/schemas/Excluded" }
         reason: { type: string, description: Only when lot is null. }
+    Issue:
+      type: object
+      required: [issueId, title, severity, createdAt, isDemo, status]
+      properties:
+        issueId: { type: string }
+        title: { type: string }
+        severity: { type: integer, description: "SCO severity, higher is more severe." }
+        createdAt: { type: string, description: "UTC, ODBC format YYYY-MM-DD HH:MM:SS." }
+        isDemo: { type: boolean }
+        status: { type: string, description: "SCO status (open, closed, ...)." }
+    Morning:
+      type: object
+      required: [businessDate, actions, atRisk, useNext, suppliers, lateSales, humidity, links]
+      properties:
+        businessDate: { type: string, format: date, description: The asOf date used (the business date by default). }
+        actions:
+          type: array
+          description: Every open SCO issue (any source), most severe first, then newest first.
+          items:
+            type: object
+            required: [issueId, title, severity, createdAt, link, isDemo]
+            properties:
+              issueId: { type: string }
+              title: { type: string, description: The issue description. }
+              severity: { type: string, enum: [high, medium, low], description: "SCO severity 3 or more is high, 2 medium, 1 or less low." }
+              createdAt: { type: string, format: date-time, description: UTC. }
+              link: { type: string, description: "Host-relative URL of the issue (GET /issues/{issueId})." }
+              isDemo: { type: boolean }
+        atRisk:
+          type: array
+          maxItems: 10
+          description: Lots with stock expiring after asOf but within 21 days, earliest expiry first (top 10).
+          items:
+            type: object
+            required: [lotId, itemId, itemName, locationId, quantity, expiry, daysToExpiry]
+            properties:
+              lotId: { type: string }
+              itemId: { type: string }
+              itemName: { type: string }
+              locationId: { type: string }
+              quantity: { type: number }
+              expiry: { type: string, format: date }
+              daysToExpiry: { type: integer, minimum: 1, maximum: 21 }
+        useNext:
+          type: array
+          maxItems: 10
+          description: For each item that has one, the lot the next-lot rule picks, earliest expiry first (top 10).
+          items:
+            type: object
+            required: [itemId, itemName, lotId, expiry, daysToExpiry]
+            properties:
+              itemId: { type: string }
+              itemName: { type: string }
+              lotId: { type: string }
+              expiry: { type: string, format: date }
+              daysToExpiry: { type: integer, minimum: 22 }
+        suppliers:
+          type: array
+          description: Every supplier, lowest on-time percentage first.
+          items:
+            type: object
+            required: [supplierId, name, onTimePct, status, overduePoLines]
+            properties:
+              supplierId: { type: string }
+              name: { type: string }
+              onTimePct: { type: number, nullable: true, description: "On-time lines / decided lines, 1 decimal. Null if nothing is decided yet." }
+              status: { type: string, enum: [green, amber, red, unknown], description: "green at 90 or more, amber at 75 or more, else red." }
+              overduePoLines: { type: integer, description: Purchase order lines not complete and past their due date. }
+        lateSales:
+          type: object
+          required: [count, pct, oldest]
+          properties:
+            count: { type: integer, description: Sales order lines shipped late or still open past the promised date. }
+            pct: { type: number, description: "Late lines as a percentage of decided lines, 1 decimal." }
+            oldest:
+              type: array
+              maxItems: 5
+              description: The lines that are or were late by the most days.
+              items:
+                type: object
+                required: [soId, productName, promisedDate, daysLate]
+                properties:
+                  soId: { type: string }
+                  productName: { type: string }
+                  promisedDate: { type: string, format: date }
+                  daysLate: { type: integer }
+        humidity:
+          type: object
+          required: [sourceStatus, warehouses]
+          properties:
+            sourceStatus: { type: string, description: "ok, unavailable, or unknown when no poll has run." }
+            warehouses:
+              type: array
+              items:
+                type: object
+                required: [warehouseId, name, rh, readAt, source, threshold, trend24h, openEpisode]
+                properties:
+                  warehouseId: { type: string }
+                  name: { type: string }
+                  rh: { type: number, description: "Latest relative humidity, percent." }
+                  readAt: { type: string, format: date-time, description: UTC. }
+                  source: { type: string, enum: [live, demo], description: demo only while the warehouse has no live reading. }
+                  threshold: { type: number, enum: [70] }
+                  trend24h:
+                    type: array
+                    description: One point per clock hour, the 24 hours before the latest reading, oldest first, ending at it.
+                    items:
+                      type: object
+                      required: [at, rh]
+                      properties:
+                        at: { type: string, format: date-time }
+                        rh: { type: number }
+                  openEpisode: { type: boolean, description: An episode of the same stream is open. }
+        links:
+          type: object
+          required: [dashboard, issues]
+          properties:
+            dashboard: { type: string, description: Host-relative URL of the warehouse BI dashboard. }
+            issues: { type: string, nullable: true, description: Always null; SCO ships no issue list page. }

@@ -90,6 +90,49 @@ ClassMethod Warehouses() As %DynamicArray
     quit out
 }
 
+/// Product names by uid, as an object {itemId: name}.
+ClassMethod ItemNames() As %DynamicObject
+{
+    set rs = ..Query("SELECT uid, name FROM SC_Data.Product"), out = {}
+    while rs.%Next() { do out.%Set(rs.%GetData(1), rs.%GetData(2)) }
+    quit out
+}
+
+/// Open SCO issues (status open, any source). createdAt is an ODBC UTC timestamp ("YYYY-MM-DD HH:MM:SS"),
+/// isDemo (boolean) is true for the demo source. Unordered.
+ClassMethod OpenIssues() As %DynamicArray
+{
+    set rs = ..Query("SELECT uid, description, severity, recordCreatedTime, source FROM SC_Data.Issue WHERE status = 'open'"), out = []
+    while rs.%Next() { do out.%Push(..IssueRow(rs)) }
+    quit out
+}
+
+/// One issue of any status by its exact uid (same keys as OpenIssues, plus status), or "" if there is none.
+ClassMethod Issue(pIssueId As %String) As %DynamicObject
+{
+    if pIssueId = "" quit ""
+    set rs = ..Query("SELECT uid, description, severity, recordCreatedTime, source, status FROM SC_Data.Issue WHERE uid = ?", pIssueId)
+    set row = ""
+    while rs.%Next() {
+        if rs.%GetData(1) = pIssueId {
+            set row = ..IssueRow(rs)
+            do row.%Set("status", rs.%GetData(6))
+            quit
+        }
+    }
+    quit row
+}
+
+ClassMethod IssueRow(pRs As %SQL.StatementResult) As %DynamicObject [ Private ]
+{
+    set row = {
+        "issueId": (pRs.%GetData(1)), "title": (pRs.%GetData(2)), "severity": (+pRs.%GetData(3)),
+        "createdAt": ($extract(pRs.%GetData(4), 1, 19))
+    }
+    do row.%Set("isDemo", pRs.%GetData(5) = "demo", "boolean")
+    quit row
+}
+
 ClassMethod Lots(pWhere As %String, pWithValue As %Boolean = 0, pArgs...) As %DynamicArray [ Private ]
 {
     set rs = ..Query("SELECT uid, productId, siteLocationId, quantity, expirationDate, inventoryValue " _

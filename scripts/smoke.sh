@@ -42,6 +42,8 @@ for ((i = 0; i < TIMEOUT; i += 5)); do
 done
 
 check "SCO Management Portal answers 200 ($SCO_UI)" http_200 "$SCO_UI"
+# The unauthenticated, read-only role must be enough for the morning summary on a stack no test has touched yet.
+check "cold stack, before any test: /morning answers 200 without credentials" http_200 "$BASE/api/holidayrush/v1/morning"
 check "%UnitTest suite passes in the fresh install" scripts/test.sh HolidayRush.Tests
 # --- later tasks append assertions below this line ---
 
@@ -115,6 +117,28 @@ check "fresh install: warehouse KPIs registered once each" \
   test "$(iris_value '##class(HolidayRush.Tests.Humidity).Count("SELECT COUNT(*) FROM SC_Core_Analytics_KPI.KpiDefinition WHERE name IN ('"'"'HolidayRushExpiringPct'"'"','"'"'HolidayRushLateSalesOrders'"'"','"'"'HolidayRushRevenueByProduct'"'"')")')" = 3
 # Not logged in, the viewer answers 200 with the login page (it never gave 401 or a redirect when checked).
 check "dashboard viewer URL answers 200 ($DASH_URL)" http_200 "$DASH_URL"
+
+# --- Task 8: morning summary ---
+MORNING=$(curl -s "$API/morning" || true)
+check "morning: 200" test "$(code "$API/morning")" = 200
+check "morning: JSON with every top-level key" \
+  test "$(echo "$MORNING" | jq -r '[.businessDate, .actions, .atRisk, .useNext, .suppliers, .lateSales, .humidity, .links] | map(. != null) | all' 2>/dev/null)" = true
+check "morning: businessDate $BIZ, links.issues null, 6 suppliers sorted ascending by onTimePct" \
+  test "$(echo "$MORNING" | jq -r '[.businessDate, .links.issues, (.suppliers | length), ([.suppliers[].onTimePct] == ([.suppliers[].onTimePct] | sort))] | map(tostring) | join(" ")' 2>/dev/null)" = "$BIZ null 6 true"
+check "morning: the open demo humidity issue is an action" \
+  test "$(echo "$MORNING" | jq -r '.actions | map(select(.isDemo == true)) | length' 2>/dev/null)" = 1
+ACTION_LINK=$(echo "$MORNING" | jq -r '.actions[0].link' 2>/dev/null)
+check "morning: the first action's link resolves ($ACTION_LINK)" test "$(code "$BASE$ACTION_LINK")" = 200
+check "morning: atRisk has 1 to 10 lots, each 1 to 21 days from expiry" \
+  test "$(echo "$MORNING" | jq -r '[(.atRisk | length) as $n | ($n >= 1 and $n <= 10), (.atRisk | all(.daysToExpiry >= 1 and .daysToExpiry <= 21))] | all' 2>/dev/null)" = true
+check "morning: humidity has a warehouse with threshold 70" \
+  test "$(echo "$MORNING" | jq -r '(.humidity.warehouses | length >= 1) and (.humidity.warehouses | all(.threshold == 70))' 2>/dev/null)" = true
+check "morning?asOf=bad: 400" test "$(code "$API/morning?asOf=bad")" = 400
+check "morning?asOf=bad: JSON error body" \
+  test "$(curl -s "$API/morning?asOf=bad" | jq -r .error 2>/dev/null)" = "invalid asOf, expected YYYY-MM-DD"
+check "morning?asOf=2026-12-15: 200 with businessDate 2026-12-15" \
+  test "$(curl -s "$API/morning?asOf=2026-12-15" | jq -r .businessDate 2>/dev/null)" = 2026-12-15
+check "issues/NO-SUCH-ISSUE: 404" test "$(code "$API/issues/NO-SUCH-ISSUE")" = 404
 
 if [ "$FAILS" -ne 0 ]; then echo "SMOKE FAILED ($FAILS)"; exit 1; fi
 echo "SMOKE OK"

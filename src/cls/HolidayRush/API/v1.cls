@@ -18,6 +18,8 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 <Routes>
 <Route Url="/health" Method="GET" Call="Health"/>
 <Route Url="/items/:itemId/next-lot" Method="GET" Call="NextLot"/>
+<Route Url="/morning" Method="GET" Call="Morning"/>
+<Route Url="/issues/:issueId" Method="GET" Call="IssueById"/>
 </Routes>
 }
 
@@ -29,6 +31,16 @@ ClassMethod Health() As %Status
 ClassMethod NextLot(pItemId As %String) As %Status
 {
     quit ..Guard("DoNextLot", pItemId)
+}
+
+ClassMethod Morning() As %Status
+{
+    quit ..Guard("DoMorning")
+}
+
+ClassMethod IssueById(pIssueId As %String) As %Status
+{
+    quit ..Guard("DoIssue", pIssueId)
 }
 
 ClassMethod DoHealth() As %Status
@@ -50,6 +62,23 @@ ClassMethod DoNextLot(pItemId As %String) As %Status
     do body.%Set("excluded", res.excluded)
     if res.%GetTypeOf("lot") = "null" do body.%Set("reason", ##class(HolidayRush.Lots.Service).Reason(res.excluded))
     write body.%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod DoMorning() As %Status
+{
+    if '##class(HolidayRush.Config).ParseAsOf($get(%request.Data("asOf", 1)), .asOf) {
+        quit ..Fail(400, "invalid asOf, expected YYYY-MM-DD")
+    }
+    write ##class(HolidayRush.API.Morning).Build(asOf).%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod DoIssue(pIssueId As %String) As %Status
+{
+    set issue = ##class(HolidayRush.Data.Access).Issue(pIssueId)
+    if issue = "" quit ..Fail(404, "issue not found", {"issueId": (pIssueId)})
+    write issue.%ToJSON()
     quit $$$OK
 }
 
