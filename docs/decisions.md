@@ -49,3 +49,7 @@ Decisions made after the design and plan (2026-12-03). They take precedence over
 | SUP-0006 | 384 | 8 | 3 | 80 | 97 | green |
 
 The planned thresholds already give a green/amber/red mix, so no tuning is needed (plan Task 5 Step 4). These figures come from a Python check of the CSVs; the cube must reproduce them.
+
+## D8. Warehouse dashboard built in code (2026-12-04)
+
+- No one can click through the BI UI here, so the pivots and the dashboard were generated with `%DeepSee.Dashboard.*` objects and exported as one container file (`src/dfi/HolidayRush-Warehouse.dashboard.DFI`). Setup imports it with replace on every run. Expiring % is by quantity (no inventory value in the data). Revenue ignores `CANCELLED` lines (none exist). KPI thresholds: expiring 10/20, late sales orders 5/15.

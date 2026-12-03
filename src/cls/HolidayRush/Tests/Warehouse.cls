@@ -1,0 +1,180 @@
+/// Lot snapshot and sales order line facts, the two cubes, the warehouse KPIs and the dashboard (asOf = business date).
+/// Expected numbers are recomputed here straight from the SC_Data tables, not through Facts.Builder or Data.Access.
+Class HolidayRush.Tests.Warehouse Extends %UnitTest.TestCase
+{
+
+Method %OnBeforeAllTests() As %Status
+{
+    quit ##class(HolidayRush.Setup).SetupBI()
+}
+
+ClassMethod AsOf() As %Date
+{
+    quit ##class(HolidayRush.Config).BusinessDate()
+}
+
+/// Single value of a SELECT.
+ClassMethod Scalar(pSql As %String, pArgs...) As %String
+{
+    set rs = ##class(%SQL.Statement).%ExecDirect(, pSql, pArgs...)
+    do rs.%Next()
+    quit rs.%GetData(1)
+}
+
+Method TestBucketCountsSumToAllLots()
+{
+    set total = ##class(HolidayRush.Data.Access).AllLots().%Size()
+    do $$$AssertEquals(..Scalar("SELECT COUNT(*) FROM HolidayRush_Facts.LotSnapshot"), total, "one snapshot row per lot")
+    do $$$AssertEquals(..Scalar("SELECT COUNT(*) FROM HolidayRush_Facts.LotSnapshot WHERE Bucket IN ('expired','within3Weeks','ok','noExpiry')"), total, "every row has a known bucket")
+}
+
+/// Per-bucket counts against a plain SQL recomputation over SC_Data.ProductInventory.
+Method TestBucketCountsMatchSql()
+{
+    set asOf = $zdate(..AsOf(), 3), limit = $zdate(..AsOf() + 21, 3)
+    set sql = "SELECT COUNT(*) FROM SC_Data.ProductInventory WHERE "
+    set expExpired = ..Scalar(sql _ "expirationDate IS NOT NULL AND SUBSTR(expirationDate, 1, 10) <= ?", asOf)
+    set expSoon = ..Scalar(sql _ "expirationDate IS NOT NULL AND SUBSTR(expirationDate, 1, 10) > ? AND SUBSTR(expirationDate, 1, 10) <= ?", asOf, limit)
+    set expOk = ..Scalar(sql _ "expirationDate IS NOT NULL AND SUBSTR(expirationDate, 1, 10) > ?", limit)
+    set expNone = ..Scalar(sql _ "expirationDate IS NULL")
+    set f = "SELECT COUNT(*) FROM HolidayRush_Facts.LotSnapshot WHERE Bucket = ?"
+    do $$$AssertEquals(..Scalar(f, "expired"), expExpired, "expired")
+    do $$$AssertEquals(..Scalar(f, "within3Weeks"), expSoon, "within3Weeks")
+    do $$$AssertEquals(..Scalar(f, "ok"), expOk, "ok")
+    do $$$AssertEquals(..Scalar(f, "noExpiry"), expNone, "noExpiry")
+    do $$$AssertTrue(expSoon > 0, "dataset has lots in the 3-week window: " _ expSoon)
+}
+
+/// ExpiringPct from the cube equals 100 * quantity of Rule.AtRisk lots / quantity of lots with stock.
+Method TestExpiringPctEqualsRuleRecomputation()
+{
+    set lots = ##class(HolidayRush.Data.Access).AllLots()
+    set risk = ##class(HolidayRush.Lots.Rule).AtRisk(lots, ..AsOf()), it = risk.%GetIterator(), atRisk = 0
+    while it.%GetNext(.k, .l) { set atRisk = atRisk + l.quantity }
+    set it = lots.%GetIterator(), stock = 0
+    while it.%GetNext(.k, .l) { if l.quantity > 0 set stock = stock + l.quantity }
+    set expected = $justify(100 * atRisk / stock, 0, 1)
+    set got = ..MdxValue("SELECT {[Measures].[ExpiringPct]} ON 0 FROM [HolidayRushInventory]")
+    do $$$AssertTrue((got >= 0) && (got <= 100), "ExpiringPct between 0 and 100: " _ got)
+    do $$$AssertTrue($zabs(got - expected) < 0.06, "cube " _ got _ " = recomputation " _ expected)
+    do $$$AssertTrue(atRisk > 0, "some stock is at risk")
+    // by quantity only: the dataset has no inventory value
+    do $$$AssertEquals(..Scalar("SELECT COUNT(*) FROM HolidayRush_Facts.LotSnapshot WHERE Value IS NOT NULL AND Value <> ''"), 0, "no lot has a value in this dataset")
+}
+
+ClassMethod MdxValue(pMdx As %String) As %String
+{
+    set rs = ##class(%DeepSee.ResultSet).%New()
+    set sc = rs.%PrepareMDX(pMdx)
+    if $$$ISOK(sc) set sc = rs.%Execute()
+    if $$$ISERR(sc) quit "ERR:" _ $system.Status.GetErrorText(sc)
+    quit rs.%GetOrdinalValue(1, 1)
+}
+
+Method TestSOLineFactsMatchAccessAndAreIdempotent()
+{
+    set expected = ##class(HolidayRush.Data.Access).SalesOrderLines().%Size()
+    do $$$AssertEquals(..Scalar("SELECT COUNT(*) FROM HolidayRush_Facts.SOLine"), expected, "one row per sales order line")
+    do $$$AssertStatusOK(##class(HolidayRush.Facts.Builder).BuildSOLines(..AsOf()), "rebuild SO lines")
+    do $$$AssertStatusOK(##class(HolidayRush.Facts.Builder).BuildLots(..AsOf()), "rebuild lots")
+    do $$$AssertEquals(..Scalar("SELECT COUNT(*) FROM HolidayRush_Facts.SOLine"), expected, "building twice keeps the SO line count")
+    do $$$AssertEquals(..Scalar("SELECT COUNT(*) FROM HolidayRush_Facts.LotSnapshot"), ##class(HolidayRush.Data.Access).AllLots().%Size(), "building twice keeps the lot count")
+}
+
+/// Late sales order lines recomputed from the raw tables: complete and arrived after the promise, or incomplete and past it.
+Method TestLateSalesOrderCountMatchesSql()
+{
+    set asOf = $zdate(..AsOf(), 3)
+    set base = "FROM SC_Data.SalesOrderLine l JOIN SC_Data.SalesOrder o ON o.uid = l.salesOrderId WHERE "
+    set shipped = "(SELECT COALESCE(SUM(sl.quantityShipped),0) FROM SC_Data.SalesShipmentLine sl JOIN SC_Data.SalesShipment sh ON sh.uid = sl.salesShipmentId WHERE sl.salesOrderLineId = l.uid AND sh.actualTimeOfArrival IS NOT NULL)"
+    set last = "(SELECT MAX(SUBSTR(sh.actualTimeOfArrival, 1, 10)) FROM SC_Data.SalesShipmentLine sl JOIN SC_Data.SalesShipment sh ON sh.uid = sl.salesShipmentId WHERE sl.salesOrderLineId = l.uid AND sh.actualTimeOfArrival IS NOT NULL)"
+    set promised = "SUBSTR(COALESCE(o.committedDeliveryDate, o.requestedDeliveryDate), 1, 10)"
+    set late = ..Scalar("SELECT COUNT(*) " _ base _ shipped _ " >= l.quantity AND " _ last _ " > " _ promised)
+    set openLate = ..Scalar("SELECT COUNT(*) " _ base _ shipped _ " < l.quantity AND ? > " _ promised, asOf)
+    set onTime = ..Scalar("SELECT COUNT(*) " _ base _ shipped _ " >= l.quantity AND " _ last _ " <= " _ promised)
+    do $$$AssertEquals(..Scalar("SELECT COUNT(*) FROM HolidayRush_Facts.SOLine WHERE IsLate = 1"), late + openLate, "late sales order lines")
+    do $$$AssertEquals(..Scalar("SELECT COUNT(*) FROM HolidayRush_Facts.SOLine WHERE Status = 'late'"), late, "late")
+    do $$$AssertEquals(..Scalar("SELECT COUNT(*) FROM HolidayRush_Facts.SOLine WHERE Status = 'openLate'"), openLate, "openLate")
+    do $$$AssertEquals(..Scalar("SELECT COUNT(*) FROM HolidayRush_Facts.SOLine WHERE Status = 'onTime'"), onTime, "onTime")
+    do $$$AssertTrue(late + openLate > 0, "dataset has late sales lines: " _ (late + openLate))
+    // cube measures and the KPI value agree with it
+    set counted = ..Scalar("SELECT COUNT(*) FROM HolidayRush_Facts.SOLine WHERE IsCounted = 1")
+    do $$$AssertEquals(..MdxValue("SELECT {[Measures].[LateLines]} ON 0 FROM [HolidayRushSales]"), late + openLate, "cube LateLines")
+    set pct = $justify(100 * (late + openLate) / counted, 0, 1)
+    do $$$AssertEquals(..MdxValue("SELECT {[Measures].[LatePct]} ON 0 FROM [HolidayRushSales]"), pct + 0, "cube LatePct")
+}
+
+/// Revenue by product: sum of line value over lines that are not cancelled, straight from SC_Data.
+Method TestRevenueByProductMatchesSql()
+{
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT pr.name, SUM(l.""value"") FROM SC_Data.SalesOrderLine l JOIN SC_Data.Product pr ON pr.uid = l.productId WHERE UPPER(COALESCE(l.status,'')) <> 'CANCELLED' GROUP BY pr.name")
+    while rs.%Next() { set exp($zconvert(rs.%GetData(1), "U")) = rs.%GetData(2), n = $get(n) + 1 }
+    set mdx = ##class(%DeepSee.ResultSet).%New()
+    do $$$AssertStatusOK(mdx.%PrepareMDX("SELECT {[Measures].[Revenue]} ON 0, [Product].[H1].[Product].Members ON 1 FROM [HolidayRushSales]"), "prepare")
+    do $$$AssertStatusOK(mdx.%Execute(), "execute")
+    do $$$AssertEquals(mdx.%GetRowCount(), n, "one row per product")
+    set bad = 0
+    for r = 1:1:mdx.%GetRowCount() {
+        do mdx.%GetOrdinalLabel(.lbl, 2, r) set name = $zconvert(lbl(1), "U")
+        if '$data(exp(name)) || ($zabs(mdx.%GetOrdinalValue(1, r) - exp(name)) > 0.01) set bad = bad + 1
+    }
+    do $$$AssertEquals(bad, 0, "every product's revenue equals the SQL sum")
+}
+
+/// Each KPI exists exactly once, after registering twice, with the documented thresholds and no issues.
+Method TestKpisRegisteredOnce()
+{
+    do $$$AssertStatusOK(##class(HolidayRush.BI.WarehouseKPIs).Register(), "register")
+    do $$$AssertStatusOK(##class(HolidayRush.BI.WarehouseKPIs).Register(), "register again")
+    set exp("HolidayRushExpiringPct") = $listbuild(10, 20)
+    set exp("HolidayRushLateSalesOrders") = $listbuild(5, 15)
+    set exp("HolidayRushRevenueByProduct") = $listbuild("", "")
+    set name = ""
+    for {
+        set name = $order(exp(name))
+        quit:name=""
+        set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*), MIN(watchingThreshold), MIN(warningThreshold), MIN(issueKpi) FROM SC_Core_Analytics_KPI.KpiDefinition WHERE name = ?", name)
+        do rs.%Next()
+        do $$$AssertEquals(rs.%GetData(1), 1, name _ ": exactly one")
+        do $$$AssertEquals(rs.%GetData(2), $list(exp(name), 1), name _ ": watching")
+        do $$$AssertEquals(rs.%GetData(3), $list(exp(name), 2), name _ ": warning")
+        do $$$AssertEquals(rs.%GetData(4), 0, name _ ": issueKpi false")
+    }
+    set val = ##class(SC.Core.API.KPI.KpiApiImpl).GetKpiValue("HolidayRushExpiringPct")
+    do $$$AssertEquals(+val.values.%Get(0).value, +..MdxValue("SELECT {[Measures].[ExpiringPct]} ON 0 FROM [HolidayRushInventory]"), "KPI value = cube ExpiringPct")
+    set val = ##class(SC.Core.API.KPI.KpiApiImpl).GetKpiValue("HolidayRushLateSalesOrders")
+    do $$$AssertEquals(+val.values.%Get(0).value, +..MdxValue("SELECT {[Measures].[LatePct]} ON 0 FROM [HolidayRushSales]"), "KPI value = cube LatePct")
+}
+
+/// The id of a BI user library item from its full name.
+ClassMethod LibraryId(pFullName As %String) As %String
+{
+    quit ..Scalar("SELECT ID FROM %DeepSee_UserLibrary.FolderItem WHERE fullName = ?", pFullName)
+}
+
+/// The dashboard and the pivots it uses exist, and each pivot's MDX executes and returns rows.
+Method TestDashboardAndPivots()
+{
+    do $$$AssertStatusOK(##class(HolidayRush.Setup).SetupDashboard(), "SetupDashboard")
+    do $$$AssertStatusOK(##class(HolidayRush.Setup).SetupDashboard(), "SetupDashboard again")
+    do $$$AssertEquals(..Scalar("SELECT COUNT(*) FROM %DeepSee_UserLibrary.FolderItem WHERE fullName = 'HolidayRush/Warehouse.dashboard'"), 1, "dashboard exists once")
+    set dash = ##class(%DeepSee.Dashboard.Definition).%OpenId(..LibraryId("HolidayRush/Warehouse.dashboard"))
+    do $$$AssertTrue($isobject(dash), "dashboard opens")
+    if '$isobject(dash) quit
+    do $$$AssertEquals(dash.widgets.Count(), 7, "seven widgets")
+    for i = 1:1:dash.widgets.Count() {
+        set w = dash.widgets.GetAt(i), ds = w.dataSource
+        do $$$AssertTrue(ds '= "", w.name _ " has a data source")
+        set pivot = ##class(%DeepSee.Dashboard.Pivot).%OpenId(..LibraryId(ds))
+        do $$$AssertTrue($isobject(pivot), w.name _ " pivot " _ ds _ " exists")
+        if '$isobject(pivot) continue
+        set rs = ##class(%DeepSee.ResultSet).%New()
+        set sc = rs.%PrepareMDX(pivot.mdx)
+        if $$$ISOK(sc) set sc = rs.%Execute()
+        do $$$AssertStatusOK(sc, w.name _ " MDX runs")
+        do $$$AssertTrue($$$ISOK(sc) && (rs.%GetRowCount() >= 1), w.name _ " returns rows")
+    }
+    do $$$AssertEquals(..Scalar("SELECT COUNT(*) FROM %DeepSee_UserLibrary.FolderItem WHERE fullName LIKE 'HolidayRush/%' AND fullName LIKE '%.dashboard'"), 1, "one dashboard in the folder")
+}
+
+}

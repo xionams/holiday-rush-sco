@@ -13,6 +13,7 @@ ClassMethod Run(verbose As %Boolean = 0) As %Status
     set sc = ##class(HolidayRush.Dataset).Load(..#DATASETDIR, verbose)
     if $$$ISOK(sc) set sc = ..SetupApi(verbose)
     if $$$ISOK(sc) set sc = ..SetupBI(verbose)
+    if $$$ISOK(sc) set sc = ..SetupWarehouse(verbose)
     if $$$ISOK(sc) set sc = ..SetupHumidity(verbose)
     quit sc
 }
@@ -135,7 +136,46 @@ ClassMethod SetupBI(verbose As %Boolean = 0) As %Status
     quit sc
 }
 
+/// Warehouse facts as of the business date, the inventory and sales cubes built over them, and the warehouse KPIs.
+/// Idempotent: facts and cubes are rebuilt, the KPIs are updated in place.
+ClassMethod SetupWarehouse(verbose As %Boolean = 0) As %Status
+{
+    set asOf = ##class(HolidayRush.Config).BusinessDate()
+    set sc = ##class(HolidayRush.Facts.Builder).BuildLots(asOf)
+    if $$$ISOK(sc) set sc = ##class(HolidayRush.Facts.Builder).BuildSOLines(asOf)
+    if $$$ISOK(sc) set sc = ##class(%DeepSee.Utils).%BuildCube(##class(HolidayRush.BI.InventoryCube).#CUBENAME, 0, 0)
+    if $$$ISOK(sc) set sc = ##class(%DeepSee.Utils).%BuildCube(##class(HolidayRush.BI.SalesCube).#CUBENAME, 0, 0)
+    if $$$ISOK(sc) set sc = ##class(HolidayRush.BI.WarehouseKPIs).Register()
+    if $$$ISOK(sc) set sc = ..SetupDashboard()
+    if verbose, $$$ISOK(sc) write "Warehouse facts, cubes, KPIs and dashboard ready", !
+    quit sc
+}
+
+/// Imports the dashboard and the pivots behind it (src/dfi/*.DFI) into the SC namespace's BI user library.
+/// Importing replaces an item of the same name, so running it again leaves one dashboard.
+ClassMethod SetupDashboard() As %Status
+{
+    set sc = $$$OK
+    try {
+        set sc = ##class(%DeepSee.UserLibrary.Utils).%ImportContainer(..#DFIFILE, 1, 0)
+        if $$$ISERR(sc) quit
+        set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) FROM %DeepSee_UserLibrary.FolderItem WHERE fullName = ?", ..#DASHBOARD)
+        do rs.%Next()
+        if rs.%GetData(1) '= 1 {
+            set sc = $$$ERROR($$$GeneralError, "dashboard " _ ..#DASHBOARD _ " was not imported from " _ ..#DFIFILE)
+        }
+    } catch ex {
+        set sc = ex.AsStatus()
+    }
+    quit sc
+}
+
 Parameter APPNAME = "/api/holidayrush/v1";
+
+/// The dashboard and the pivots behind it, exported with %DeepSee.UserLibrary.Utils:%ExportContainer.
+Parameter DFIFILE = "/opt/holidayrush/src/dfi/HolidayRush-Warehouse.dashboard.DFI";
+
+Parameter DASHBOARD = "HolidayRush/Warehouse.dashboard";
 
 Parameter ROLE = "HolidayRushReader";
 

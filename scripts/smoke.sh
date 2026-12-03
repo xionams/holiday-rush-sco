@@ -107,5 +107,14 @@ done
 check "after restart: still exactly 1 open demo humidity issue" test "$(iris_value "$OPEN_DEMO")" = 1
 check "after restart: the humidity poll host is running in SCO's production" test "${HOST:-0}" -ge 1
 
+# --- Task 7: warehouse cubes, KPIs and dashboard ---
+DASH_URL="$BASE/csp/$NS/_DeepSee.UserPortal.DashboardViewer.zen?DASHBOARD=HolidayRush/Warehouse.dashboard"
+check "fresh install: dashboard HolidayRush/Warehouse.dashboard exists once in the BI user library" \
+  test "$(iris_value '##class(HolidayRush.Tests.Humidity).Count("SELECT COUNT(*) FROM %DeepSee_UserLibrary.FolderItem WHERE fullName = '"'"'HolidayRush/Warehouse.dashboard'"'"'")')" = 1
+check "fresh install: warehouse KPIs registered once each" \
+  test "$(iris_value '##class(HolidayRush.Tests.Humidity).Count("SELECT COUNT(*) FROM SC_Core_Analytics_KPI.KpiDefinition WHERE name IN ('"'"'HolidayRushExpiringPct'"'"','"'"'HolidayRushLateSalesOrders'"'"','"'"'HolidayRushRevenueByProduct'"'"')")')" = 3
+# Not logged in, the viewer answers 200 with the login page (it never gave 401 or a redirect when checked).
+check "dashboard viewer URL answers 200 ($DASH_URL)" http_200 "$DASH_URL"
+
 if [ "$FAILS" -ne 0 ]; then echo "SMOKE FAILED ($FAILS)"; exit 1; fi
 echo "SMOKE OK"

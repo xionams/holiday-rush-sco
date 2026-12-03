@@ -51,11 +51,12 @@ ClassMethod PurchaseOrderLines() As %DynamicArray
 }
 
 /// promisedDate is the order's committed delivery date, else its requested one.
-/// shippedQty/shippedDate cover only sales shipments that have arrived.
+/// shippedQty/shippedDate cover only sales shipments that have arrived. lineStatus is the line's own status
+/// (ACTIVE for all lines in this dataset; a CANCELLED line earns no revenue).
 ClassMethod SalesOrderLines() As %DynamicArray
 {
     set sql = "SELECT l.uid, l.salesOrderId, o.customerId, l.productId, pr.name, l.quantity, l.""value"", " _
-        "COALESCE(o.committedDeliveryDate, o.requestedDeliveryDate), r.qty, r.lastDate " _
+        "COALESCE(o.committedDeliveryDate, o.requestedDeliveryDate), r.qty, r.lastDate, l.status " _
         "FROM SC_Data.SalesOrderLine l " _
         "JOIN SC_Data.SalesOrder o ON o.uid = l.salesOrderId " _
         "LEFT JOIN SC_Data.Product pr ON pr.uid = l.productId " _
@@ -70,7 +71,7 @@ ClassMethod SalesOrderLines() As %DynamicArray
             "itemId": (rs.%GetData(4)), "productName": (rs.%GetData(5)),
             "qty": (..Num(rs.%GetData(6))), "amount": (..Num(rs.%GetData(7))),
             "promisedDate": (..Day(rs.%GetData(8))), "shippedDate": (..Day(rs.%GetData(10))),
-            "shippedQty": (..Num(rs.%GetData(9)))
+            "shippedQty": (..Num(rs.%GetData(9))), "lineStatus": (rs.%GetData(11))
         })
     }
     quit out

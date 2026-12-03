@@ -68,7 +68,7 @@ Method TestSalesOrderLines()
 {
     set rows = ##class(HolidayRush.Data.Access).SalesOrderLines()
     do $$$AssertEquals(rows.%Size(), 7161, "one row per SalesOrderLine")
-    do ..CheckKeys(rows, "soId,lineId,customerId,itemId,productName,qty,amount,promisedDate,shippedDate,shippedQty", "SalesOrderLines")
+    do ..CheckKeys(rows, "soId,lineId,customerId,itemId,productName,qty,amount,promisedDate,shippedDate,shippedQty,lineStatus", "SalesOrderLines")
     set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT SUM(l.quantityShipped) FROM SC_Data.SalesShipmentLine l JOIN SC_Data.SalesShipment s ON s.uid = l.salesShipmentId WHERE s.actualTimeOfArrival IS NOT NULL")
     do rs.%Next()
     set it = rows.%GetIterator(), total = 0, dated = 1
