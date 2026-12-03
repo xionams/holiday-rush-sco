@@ -12,6 +12,7 @@ ClassMethod Run(verbose As %Boolean = 0) As %Status
 {
     set sc = ##class(HolidayRush.Dataset).Load(..#DATASETDIR, verbose)
     if $$$ISOK(sc) set sc = ..SetupApi(verbose)
+    if $$$ISOK(sc) set sc = ..SetupBI(verbose)
     quit sc
 }
 
@@ -72,6 +73,17 @@ ClassMethod SetupApi(verbose As %Boolean = 0) As %Status
         set sc = ex.AsStatus()
     }
     if verbose, $$$ISOK(sc) write "REST API web application ", ..#APPNAME, " and role ", ..#ROLE, " ready", !
+    quit sc
+}
+
+/// Supplier on-time facts as of the business date, the cube built over them, and the Business KPI. Idempotent:
+/// facts and cube are rebuilt, the KPI is updated in place.
+ClassMethod SetupBI(verbose As %Boolean = 0) As %Status
+{
+    set sc = ##class(HolidayRush.Facts.Builder).BuildPOLines(##class(HolidayRush.Config).BusinessDate())
+    if $$$ISOK(sc) set sc = ##class(%DeepSee.Utils).%BuildCube(##class(HolidayRush.BI.SupplierCube).#CUBENAME, 0, 0)
+    if $$$ISOK(sc) set sc = ##class(HolidayRush.BI.SupplierOnTimeKPI).Register()
+    if verbose, $$$ISOK(sc) write "Supplier on-time facts, cube and KPI ready", !
     quit sc
 }
 
