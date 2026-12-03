@@ -15,18 +15,24 @@ Method OnProcessInput(pInput As %RegisteredObject, Output pOutput As %Registered
     quit $$$OK
 }
 
-/// One poll of every site. Returns the first error, if any; never throws.
+/// One poll of every site. Returns the first error (source or rule/issue failure), if any; never throws.
+/// humidity.sourceStatus is "unavailable" only when the source could not be read.
 ClassMethod PollOnce() As %Status
 {
     set result = $$$OK
     try {
         set sites = ##class(HolidayRush.Humidity.OpenMeteo).Sites(), it = sites.%GetIterator()
+        set sourceOk = 1
         while it.%GetNext(, .site) {
             set sc = ##class(HolidayRush.Humidity.OpenMeteo).Current(site.latitude, site.longitude, .rh, .at)
-            if $$$ISOK(sc) do ##class(HolidayRush.Humidity.Rule).Evaluate(site.warehouseId, rh, at, 0)
+            if $$$ISERR(sc) {
+                set sourceOk = 0
+            } else {
+                do ##class(HolidayRush.Humidity.Rule).Evaluate(site.warehouseId, rh, at, 0, .sc)
+            }
             if $$$ISERR(sc), $$$ISOK(result) set result = sc
         }
-        do ##class(HolidayRush.Config).Set("humidity.sourceStatus", $select($$$ISOK(result): "ok", 1: "unavailable"))
+        do ##class(HolidayRush.Config).Set("humidity.sourceStatus", $select(sourceOk: "ok", 1: "unavailable"))
         do ##class(HolidayRush.Config).Set("humidity.lastPoll", ##class(HolidayRush.Humidity.Reading).NowUtc())
         do ##class(HolidayRush.BI.HumidityKPI).Refresh()
     } catch ex {

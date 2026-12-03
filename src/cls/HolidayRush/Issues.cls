@@ -48,6 +48,11 @@ ClassMethod ResolveHumidity(pEpisode As HolidayRush.Humidity.Episode, pRH As %Nu
 {
     set sc = $$$OK
     try {
+        // Test seam: lets the tests prove that a failed close never orphans an issue. Not set in normal operation.
+        if ##class(HolidayRush.Config).Get("humidity.test.failClose") {
+            set sc = $$$ERROR($$$GeneralError, "Closing issue " _ pEpisode.IssueId _ " failed (humidity.test.failClose)")
+            quit
+        }
         if pEpisode.IssueId = "" quit
         if ..Status(pEpisode.IssueId) '= "open" quit
         set comment = $select(pRH '= "": "Humidity back to " _ pRH _ "% (below " _ ##class(HolidayRush.Humidity.Rule).#CLOSEBELOW _ "%)", 1: "Demo episode replaced")

@@ -146,6 +146,40 @@ Method TestSeedEpisodeForceReplays()
     do $$$AssertEquals(..Count("SELECT COUNT(*) FROM SC_Data.Issue WHERE source = 'demo' AND status = 'open'"), 1, "one open demo issue")
 }
 
+/// A failing issue close must never orphan the issue: the episode stays open and a later low reading closes both.
+Method TestFailedCloseKeepsEpisodeRetryable()
+{
+    do ..Feed(1, 75), ..Feed(2, 77)
+    set id = ##class(HolidayRush.Humidity.Episode).OpenFor(..#WH, 0).IssueId
+    do ##class(HolidayRush.Config).Set("humidity.test.failClose", 1)
+    set res = ##class(HolidayRush.Humidity.Rule).Evaluate(..#WH, 50, ..At(3), 0, .sc)
+    do $$$AssertEquals(res, "none", "no close reported")
+    do $$$AssertStatusNotOK(sc, "the failure is reported")
+    do $$$AssertTrue($isobject(##class(HolidayRush.Humidity.Episode).OpenFor(..#WH, 0)), "episode still open")
+    do $$$AssertEquals(..Issue(id, "status"), "open", "issue still open")
+    do ##class(HolidayRush.Config).Set("humidity.test.failClose", 0)
+    set res = ##class(HolidayRush.Humidity.Rule).Evaluate(..#WH, 50, ..At(4), 0, .sc)
+    do $$$AssertEquals(res, "close", "the next low reading closes")
+    do $$$AssertStatusOK(sc, "no error")
+    do $$$AssertEquals(..Issue(id, "status"), "closed", "issue closed")
+    do $$$AssertEquals(..Count("SELECT COUNT(*) FROM HolidayRush_Humidity.Episode WHERE WarehouseId = ? AND ClosedAt IS NULL", ..#WH), 0, "episode closed")
+}
+
+/// A force replay whose old issue cannot be closed returns an error, deletes nothing, and leaves one open demo issue.
+Method TestForceReplayWithFailingCloseKeepsOneOpenDemoIssue()
+{
+    do $$$AssertStatusOK(##class(HolidayRush.Humidity.Demo).SeedEpisode(), "seed")
+    set old = ##class(HolidayRush.Humidity.Episode).OpenFor("LOC-WARE-001", 1).IssueId
+    do ##class(HolidayRush.Config).Set("humidity.test.failClose", 1)
+    do $$$AssertStatusNotOK(##class(HolidayRush.Humidity.Demo).SeedEpisode(1), "force fails")
+    do ##class(HolidayRush.Config).Set("humidity.test.failClose", 0)
+    do $$$AssertEquals(..Count("SELECT COUNT(*) FROM SC_Data.Issue WHERE source = 'demo' AND status = 'open'"), 1, "exactly one open demo issue")
+    do $$$AssertEquals(..Issue(old, "status"), "open", "the old issue is still the open one")
+    do $$$AssertEquals(..Count("SELECT COUNT(*) FROM HolidayRush_Humidity.Episode WHERE IsDemo = 1 AND ClosedAt IS NULL"), 1, "its episode is kept")
+    do $$$AssertStatusOK(##class(HolidayRush.Humidity.Demo).SeedEpisode(1), "force works once closing works")
+    do $$$AssertEquals(..Count("SELECT COUNT(*) FROM SC_Data.Issue WHERE source = 'demo' AND status = 'open'"), 1, "one open demo issue after replay")
+}
+
 /// An unreachable host: error status, no exception, sourceStatus unavailable, no readings added.
 Method TestUnreachableSource()
 {
