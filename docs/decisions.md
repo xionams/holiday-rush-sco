@@ -1,0 +1,50 @@
+# Decisions log
+
+Decisions made after the design and plan (2026-12-03). They take precedence over the spec and plan where they differ. Zion delegated these calls ("do whatever you think is right").
+
+## D1. Start before Dec 7, but keep the repo private until the contest opens (2026-12-03)
+
+- The organizers' template `isc-chlangle/sc-developer-contest-setup` and the CrunchCo dataset have been public since 2026-11-23, so Task 1 is no longer blocked.
+- Nobody has checked yet whether the contest rules allow code written before Dec 7. To keep both options open, the GitHub repo `holiday-rush-sco` stays **private** until Dec 7. It goes public on Dec 7 after a check of the terms page. If the terms forbid earlier work, we rebuild from the design on Dec 7, using what we learned.
+
+## D2. "On time" for suppliers = against the PO's RequestedDeliveryDate (2026-12-03)
+
+- PO lines carry no due date. The candidate dates are `PurchaseOrder.RequestedDeliveryDate` (what CrunchCo asked for) and `SupplyShipment.CommittedDeliveryDate` (what the supplier promised).
+- **The KPI uses RequestedDeliveryDate**, because the question is whether Sam got goods when needed. A line is received on the latest `SupplyShipment.DeliveryDate` among the shipments whose lines point to it (`SupplyShipmentLine.OrderLineId`). It is complete when the shipped quantity is at least the ordered quantity.
+- Lateness against the committed date is a second measure in the same cube ("broken promises"), shown next to the KPI and not used for status.
+
+## D3. SCO Workbench = builder's tool; we stay SCO-native and keep the `/sam` screen (2026-12-03)
+
+- Workbench is an admin and builder app (port 3000) that creates SCO artifacts through SCO's own APIs. It is not a screen for a warehouse manager.
+- Everything we build is an ordinary SCO artifact: SC_Data rows, cube classes, KPI definitions through `/api/{ns}/scbi/v1/kpi/definitions`, issues in `SC_Data.Issue`. Judges who open Workbench therefore see our cubes, KPIs, issues and dashboard tiles there as well.
+- Sam's front end stays our `/sam` React screen (spec 8.6). Workbench is mentioned in the README as the place to inspect the artifacts.
+
+## D4. Dataset loading: fetch from the template repo at build time (2026-12-03)
+
+- The CSVs live in the template repo under `dataset/` rather than as a separate download. The Docker build fetches them from that repo (pinned to a commit) and loads them with `LOAD DATA` into `SC_Data`, following Workbench's convention: file name = table and header = column, with `ID` mapped to `uid`. Rows are loaded in foreign-key order, and rows whose uid already exists are skipped, so reloading changes nothing. The CSVs are never committed (`.gitignore`).
+
+## D5. Warehouse coordinates from the data (2026-12-03)
+
+- There is one warehouse: `LOC-WARE-001`, CrunchCo Distribution Center, Harrisburg PA, at `40.264070, -76.795410` (`locations.csv` `Coordinates`). Humidity polling uses these coordinates; the New York fallback in the plan is dropped.
+
+## D6. Bonuses are known; IPM and CI de-prioritised (2026-12-03)
+
+- The official bonuses are: own dataset, the survey, a demo video (≤ 5 min), and a Developer Community article about SCO or Workbench. IPM and CI are not on the list. CI stays because it is cheap and protects the install. IPM (`module.xml`) moves to "only if time allows".
+- New candidate: "Build your own dataset" — a small extra dataset (e.g. a humid week or an extra supplier) is cheap to add. Revisit at the Dec 14 checkpoint.
+
+## D7. Lots = inventory rows (2026-12-03)
+
+- `productInventory` has no lot id: each row (`id`, `LocationId`, `ProductId`, `Quantity`, `ExpirationDate`) is one lot, and the row `id` (uid) is used as `lotId`.
+
+### D2 check on the CSVs (asOf 2026-12-11, thresholds green ≥ 90, amber 75–90, red < 75)
+
+| Supplier | on time | late | open & past due | open | on-time % | status |
+|---|---|---|---|---|---|---|
+| SUP-0001 | 438 | 28 | 6 | 66 | 93 | green |
+| SUP-0002 | 280 | 161 | 8 | 71 | 62 | red |
+| SUP-0003 | 362 | 41 | 15 | 83 | 87 | amber |
+| SUP-0004 | 343 | 27 | 11 | 108 | 90 | green (on the edge) |
+| SUP-0005 | 239 | 154 | 4 | 54 | 60 | red |
+| SUP-0006 | 384 | 8 | 3 | 80 | 97 | green |
+
+The planned thresholds already give a green/amber/red mix, so no tuning is needed (plan Task 5 Step 4). These figures come from a Python check of the CSVs; the cube must reproduce them.
