@@ -7,11 +7,17 @@ Class HolidayRush.BI.SupplierOnTimeKPI
 
 Parameter KPINAME = "HolidayRushSupplierOnTime";
 
-/// Late % at or above this is watching (amber); on-time 90 %.
-Parameter WATCHING = 10;
+/// Late % at or above this is watching (amber): 100 minus the on-time % where green starts (Timeliness.GREENFROM).
+ClassMethod Watching() As %Numeric
+{
+    quit 100 - ##class(HolidayRush.Timeliness).#GREENFROM
+}
 
-/// Late % at or above this is warning (red); on-time 75 %.
-Parameter WARNING = 25;
+/// Late % at or above this is warning (red): 100 minus the on-time % where amber starts (Timeliness.AMBERFROM).
+ClassMethod Warning() As %Numeric
+{
+    quit 100 - ##class(HolidayRush.Timeliness).#AMBERFROM
+}
 
 /// The KPI body as registered.
 ClassMethod Definition() As %DynamicObject
@@ -23,8 +29,8 @@ ClassMethod Definition() As %DynamicObject
         "type": "DeepSee",
         "baseObject": "PurchaseOrderLine",
         "status": "Active",
-        "watchingThreshold": (..#WATCHING),
-        "warningThreshold": (..#WARNING),
+        "watchingThreshold": (..Watching()),
+        "warningThreshold": (..Warning()),
         "issueKpi": false,
         "defaultIssueSeverity": 2,
         "deepseeKpiSpec": {
@@ -54,7 +60,7 @@ ClassMethod Register() As %Status
             do $classmethod(api, "CreateKpiDefinition", ..Definition())
         }
         set kpi = $classmethod(api, "GetKpiDefinitionByName", name)
-        if '$isobject(kpi) || (kpi.deepseeKpiSpec.kpiMeasure '= "LatePct") || (kpi.warningThreshold '= ..#WARNING) {
+        if '$isobject(kpi) || (kpi.deepseeKpiSpec.kpiMeasure '= "LatePct") || (kpi.warningThreshold '= ..Warning()) {
             set sc = $$$ERROR($$$GeneralError, "KPI " _ name _ " was not registered as defined")
         }
     } catch ex {

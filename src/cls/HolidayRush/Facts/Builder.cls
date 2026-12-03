@@ -11,13 +11,12 @@ ClassMethod BuildPOLines(pAsOf As %Date) As %Status
         if $$$ISERR(sc) quit
         set rows = ##class(HolidayRush.Data.Access).PurchaseOrderLines(), it = rows.%GetIterator()
         while it.%GetNext(.k, .r) {
-            set due = $select(r.expectedDate = "": pAsOf + 1, 1: $zdateh(r.expectedDate, 3))
-            set done = $select(r.lastReceiptDate = "": "", 1: $zdateh(r.lastReceiptDate, 3))
-            set status = ##class(HolidayRush.Timeliness).Classify(r.orderedQty, r.receivedQty, due, done, pAsOf)
+            set line = ##class(HolidayRush.Timeliness).ClassifyLine(r.orderedQty, r.receivedQty, r.expectedDate, r.lastReceiptDate, pAsOf)
+            set status = line.status
             set o = ##class(HolidayRush.Facts.POLine).%New()
             set o.PoId = r.poId, o.LineId = r.lineId, o.SupplierId = r.supplierId, o.SupplierName = r.supplierName
-            set o.ItemId = r.itemId, o.ExpectedDate = $select(r.expectedDate = "": "", 1: due), o.Status = status
-            set o.DaysLate = ##class(HolidayRush.Timeliness).DaysLate(r.orderedQty, r.receivedQty, due, done, pAsOf)
+            set o.ItemId = r.itemId, o.ExpectedDate = $select(r.expectedDate = "": "", 1: $zdateh(r.expectedDate, 3)), o.Status = status
+            set o.DaysLate = line.daysLate
             set o.IsOnTime = (status = "onTime"), o.IsCounted = (status '= "open")
             set sc = o.%Save()
             if $$$ISERR(sc) quit
@@ -64,14 +63,13 @@ ClassMethod BuildSOLines(pAsOf As %Date) As %Status
         if $$$ISERR(sc) quit
         set rows = ##class(HolidayRush.Data.Access).SalesOrderLines(), it = rows.%GetIterator()
         while it.%GetNext(.k, .r) {
-            set due = $select(r.promisedDate = "": pAsOf + 1, 1: $zdateh(r.promisedDate, 3))
-            set done = $select(r.shippedDate = "": "", 1: $zdateh(r.shippedDate, 3))
-            set status = ##class(HolidayRush.Timeliness).Classify(r.qty, r.shippedQty, due, done, pAsOf)
+            set line = ##class(HolidayRush.Timeliness).ClassifyLine(r.qty, r.shippedQty, r.promisedDate, r.shippedDate, pAsOf)
+            set status = line.status
             set o = ##class(HolidayRush.Facts.SOLine).%New()
             set o.SoId = r.soId, o.LineId = r.lineId, o.ItemId = r.itemId, o.ProductName = r.productName
             set o.Amount = r.amount, o.RevenueAmount = $select($zconvert(r.lineStatus, "U") = "CANCELLED": 0, 1: r.amount)
-            set o.PromisedDate = $select(r.promisedDate = "": "", 1: due), o.Status = status
-            set o.DaysLate = ##class(HolidayRush.Timeliness).DaysLate(r.qty, r.shippedQty, due, done, pAsOf)
+            set o.PromisedDate = $select(r.promisedDate = "": "", 1: $zdateh(r.promisedDate, 3)), o.Status = status
+            set o.DaysLate = line.daysLate
             set o.IsLate = ((status = "late") || (status = "openLate")), o.IsCounted = (status '= "open")
             set sc = o.%Save()
             if $$$ISERR(sc) quit

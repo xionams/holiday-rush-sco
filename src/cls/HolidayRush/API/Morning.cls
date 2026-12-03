@@ -108,8 +108,7 @@ ClassMethod Suppliers(pAsOf As %Date) As %DynamicArray
 {
     set it = ##class(HolidayRush.Data.Access).PurchaseOrderLines().%GetIterator()
     while it.%GetNext(, .r) {
-        set due = ..Due(r.expectedDate, pAsOf), done = $select(r.lastReceiptDate = "": "", 1: $zdateh(r.lastReceiptDate, 3))
-        set status = ##class(HolidayRush.Timeliness).Classify(r.orderedQty, r.receivedQty, due, done, pAsOf)
+        set status = ##class(HolidayRush.Timeliness).ClassifyLine(r.orderedQty, r.receivedQty, r.expectedDate, r.lastReceiptDate, pAsOf).status
         set id = r.supplierId, name(id) = r.supplierName
         if status '= "open" set counted(id) = $get(counted(id)) + 1
         if status = "onTime" set onTime(id) = $get(onTime(id)) + 1
@@ -118,10 +117,11 @@ ClassMethod Suppliers(pAsOf As %Date) As %DynamicArray
     set id = ""
     for {
         set id = $order(name(id)) quit:id=""
-        set pct = $select($get(counted(id)): +$fnumber($get(onTime(id)) / counted(id) * 100, "", 1), 1: "")
+        set rawPct = $select($get(counted(id)): $get(onTime(id)) / counted(id) * 100, 1: "")
+        set pct = $select(rawPct = "": "", 1: +$fnumber(rawPct, "", 1))
         set row = {
             "supplierId": (id), "name": (name(id)), "onTimePct": (pct),
-            "status": ($select(pct = "": "unknown", pct >= 90: "green", pct >= 75: "amber", 1: "red")),
+            "status": (##class(HolidayRush.Timeliness).Status(rawPct)),
             "overduePoLines": (+$get(overdue(id)))
         }
         if pct = "" do row.%Set("onTimePct", "", "null")
@@ -145,13 +145,13 @@ ClassMethod LateSales(pAsOf As %Date) As %DynamicObject
 {
     set it = ##class(HolidayRush.Data.Access).SalesOrderLines().%GetIterator(), counted = 0, late = 0
     while it.%GetNext(, .r) {
-        set due = ..Due(r.promisedDate, pAsOf), done = $select(r.shippedDate = "": "", 1: $zdateh(r.shippedDate, 3))
-        set status = ##class(HolidayRush.Timeliness).Classify(r.qty, r.shippedQty, due, done, pAsOf)
+        set line = ##class(HolidayRush.Timeliness).ClassifyLine(r.qty, r.shippedQty, r.promisedDate, r.shippedDate, pAsOf)
+        set status = line.status
         if status = "open" continue
         set counted = counted + 1
         if (status = "onTime") continue
         set late = late + 1
-        set days = ##class(HolidayRush.Timeliness).DaysLate(r.qty, r.shippedQty, due, done, pAsOf)
+        set days = line.daysLate
         set worst(-days, r.soId, r.lineId) = {
             "soId": (r.soId), "productName": (r.productName), "promisedDate": (r.promisedDate), "daysLate": (days)
         }
@@ -170,12 +170,6 @@ ClassMethod LateSales(pAsOf As %Date) As %DynamicObject
         }
     }
     quit {"count": (late), "pct": ($select(counted: +$fnumber(late / counted * 100, "", 1), 1: 0)), "oldest": (oldest)}
-}
-
-/// A missing due date is never late (as in Facts.Builder).
-ClassMethod Due(pDue As %String, pAsOf As %Date) As %Date [ Private ]
-{
-    quit $select(pDue = "": pAsOf + 1, 1: $zdateh(pDue, 3))
 }
 
 /// Per warehouse: the latest reading of the live stream, else of the demo stream, with 24 hourly points before it.
