@@ -30,6 +30,17 @@ Method TestItemExists()
     do $$$AssertTrue('##class(HolidayRush.Data.Access).ItemExists("NO-SUCH-ITEM"), "NO-SUCH-ITEM does not")
 }
 
+Method TestEmptyItemId()
+{
+    do $$$AssertEquals(##class(HolidayRush.Data.Access).LotsForItem("").%Size(), 0, "empty item id has no lots")
+    do $$$AssertTrue('##class(HolidayRush.Data.Access).ItemExists(""), "empty item id does not exist")
+}
+
+Method TestLotsIsPrivate()
+{
+    do $$$AssertTrue(##class(%Dictionary.MethodDefinition).%OpenId("HolidayRush.Data.Access||Lots").Private, "Lots is private")
+}
+
 Method TestPurchaseOrderLines()
 {
     set rows = ##class(HolidayRush.Data.Access).PurchaseOrderLines()

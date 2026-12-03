@@ -7,19 +7,20 @@ Class HolidayRush.Data.Access
 /// Lots of one item, one per ProductInventory row.
 ClassMethod LotsForItem(pItemId As %String) As %DynamicArray
 {
-    quit ..Lots(" WHERE productId = ?", pItemId)
+    if pItemId = "" quit []
+    quit ..Lots(" WHERE productId = ?", 0, pItemId)
 }
 
 ClassMethod ItemExists(pItemId As %String) As %Boolean
 {
-    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT 1 FROM SC_Data.Product WHERE uid = ?", pItemId)
-    quit rs.%Next()
+    if pItemId = "" quit 0
+    quit ..Query("SELECT 1 FROM SC_Data.Product WHERE uid = ?", pItemId).%Next()
 }
 
 /// Same rows as LotsForItem for every item, plus unitValue (inventoryValue / quantity, "" when unknown).
 ClassMethod AllLots() As %DynamicArray
 {
-    quit ..Lots("", , 1)
+    quit ..Lots("", 1)
 }
 
 ClassMethod PurchaseOrderLines() As %DynamicArray
@@ -84,10 +85,10 @@ ClassMethod Warehouses() As %DynamicArray
     quit out
 }
 
-ClassMethod Lots(pWhere As %String, pItemId As %String = "", pWithValue As %Boolean = 0) As %DynamicArray
+ClassMethod Lots(pWhere As %String, pWithValue As %Boolean = 0, pArgs...) As %DynamicArray [ Private ]
 {
     set rs = ..Query("SELECT uid, productId, siteLocationId, quantity, expirationDate, inventoryValue " _
-        "FROM SC_Data.ProductInventory" _ pWhere _ " ORDER BY productId, uid", pItemId), out = []
+        "FROM SC_Data.ProductInventory" _ pWhere _ " ORDER BY productId, uid", pArgs...), out = []
     while rs.%Next() {
         set row = {
             "lotId": (rs.%GetData(1)), "itemId": (rs.%GetData(2)), "locationId": (rs.%GetData(3)),
@@ -103,9 +104,9 @@ ClassMethod Lots(pWhere As %String, pItemId As %String = "", pWithValue As %Bool
 }
 
 /// Runs a SELECT; a SQL error is thrown, never swallowed into an empty list.
-ClassMethod Query(pSql As %String, pArg As %String = "") As %SQL.StatementResult [ Private ]
+ClassMethod Query(pSql As %String, pArgs...) As %SQL.StatementResult [ Private ]
 {
-    set rs = $select(pArg = "": ##class(%SQL.Statement).%ExecDirect(, pSql), 1: ##class(%SQL.Statement).%ExecDirect(, pSql, pArg))
+    set rs = ##class(%SQL.Statement).%ExecDirect(, pSql, pArgs...)
     if rs.%SQLCODE < 0 throw ##class(%Exception.General).%New("HolidayRush.Data.Access", rs.%SQLCODE, , rs.%Message)
     quit rs
 }
