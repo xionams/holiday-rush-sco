@@ -31,3 +31,42 @@ Header to column, where the names differ (every other header equals its column):
 
 Dropped on purpose (2): products.ImageUrl (SC_Data.Product has no image column; the CSV values are currency codes) and salesOrders.Type (SC_Data.SalesOrder has no type column).
 Note: SupplyShipment.DeliveryDate is `actualTimeOfArrival` (per ruling), 1667 of 1777 rows are filled; `deliveredDateTime` stays empty.
+
+# SCO data model recon (Task 2)
+
+Verified on the running instance (SCO Community 1.7.3, namespace `SC`). Only `HolidayRush.Data.Access` names SCO tables; all other code goes through it.
+
+## Tables behind `HolidayRush.Data.Access`
+
+All columns are in schema `SC_Data`; dates are `%TimeStamp` (`YYYY-MM-DD HH:MM:SS`) and are returned to callers as ODBC dates (`YYYY-MM-DD`) or `""`.
+
+- `LotsForItem` / `AllLots`: one lot = one `SC_Data.ProductInventory` row. `lotId`=`uid`, `itemId`=`productId`, `locationId`=`siteLocationId`, `quantity`=`quantity`, `expiry`=date part of `expirationDate` (all 120 rows have one). `unitValue`: `inventoryValue / quantity`, but `inventoryValue` is empty in all 120 rows of this dataset (and one row has quantity 0), so `unitValue` is `""` throughout.
+- `ItemExists`: `SC_Data.Product.uid` (24 rows: PARTxxx and PRODxxx).
+- `PurchaseOrderLines`: `SC_Data.PurchaseOrderLine` (`uid`=lineId, `purchaseOrderId`=poId, `productId`, `quantity`=orderedQty) joined to `PurchaseOrder` (`supplierId`, `expectedDate`=`requestedDeliveryDate`) and `Supplier` (`name`). `receivedQty` = sum of `SupplyShipmentLine.quantityShipped` where `purchaseOrderLineId`=line uid and the parent `SupplyShipment.actualTimeOfArrival` is not null; `lastReceiptDate` = max of those `actualTimeOfArrival` dates (`""` if none). Shipments without an arrival date are in transit and do not count as received.
+- `SalesOrderLines`: `SC_Data.SalesOrderLine` (`uid`=lineId, `salesOrderId`=soId, `productId`, `quantity`=qty, `value`=amount) joined to `SalesOrder` (`customerId`; `promisedDate`=`committedDeliveryDate`, falling back to `requestedDeliveryDate`; both filled for all 3620 orders) and `Product` (`name`=productName). `shippedQty` = sum of `SalesShipmentLine.quantityShipped` where `salesOrderLineId`=line uid (the column mapped from OrderLineId) and the parent `SalesShipment.actualTimeOfArrival` is not null; `shippedDate` = max of those arrival dates (`""` if none). The `shippedQty` key is an addition to the brief (controller ruling).
+- `Warehouses`: `SC_Data.Location` where `type`='Warehouse': `uid`=warehouseId, `name`, `latitude`, `longitude` (varchar, filled from the CSV `Coordinates` by Task 1). Exactly one row: LOC-WARE-001 "CrunchCo Distribution Center", 40.264070, -76.795410. Customer and supplier locations (type `Customer`/`Supplier`) carry coordinates too.
+
+## Issue Management (`SC_Data.Issue`, class `SC.Data.Issue`)
+
+The table is empty after install. Properties: `uid` (primary key), `description` (max 128), `issueCategory`, `issueRegion`, `triggerType` (one of `KPI,externalEvent,BPL,API`), `triggerObjectId`, `impactedObjectType`, `impactedObjectId`, `issueData` (max 512), `processName`, `source`, `severity` (int, higher is more severe), `urgency` (int), `status` (`open,workflow,workflow action triggered,workflow action success,workflow action error,closed`, default `open`), `closeTime`, `resolutionUser`, `resolutionType` (`manual,bpl,noLongerValid`), `resolutionNote` (max 512).
+
+Two ways in, both verified (in-process, namespace SC):
+
+1. Object API (simplest for our code; no HTTP auth): `set o=##class(SC.Data.Issue).%New(), o.uid=..., o.description=..., o.triggerType="API", o.severity=3  set sc=o.%Save()`. Only the fields set are stored (a save with uid, description, triggerType, severity worked; status defaults to `open`). The Issue Management UI/REST read it back with no further steps.
+2. The REST impl `SC.Core.API.Data.IssueApiImpl` (HTTP `POST /api/SC/scdata/v1/issues`, body = JSON of the properties). This path refuses an issue without `impactedObjectType` and `impactedObjectId` (a body without them failed; with `uid, description, triggerType, severity, status, impactedObjectType, impactedObjectId, issueCategory, source` it created the issue). Its methods read `%request`/`%response`, so calling them in-process needs `set %response=##class(%CSP.Response).%New()` first.
+
+Closing: `SC.Core.API.KPI.IssueApiImpl:CloseIssue(uid, {"comment":"..."}, .status)` (HTTP `POST /api/SC/scbi/v1/closeissue/{uid}` with body `{"comment":"..."}`) returned `{"Status":"Success",...}` and set `status=closed`, `resolutionType=manual`, `resolutionNote=<comment>`. Read back through `IssueApiImpl:GetIssueById` (HTTP `GET /api/SC/scdata/v1/issues/{uid}`). Deleting: `IssueApiImpl:DeleteIssue(uid)` (HTTP `DELETE /api/SC/scdata/v1/issues/{uid}`) worked, or `DELETE FROM SC_Data.Issue`.
+
+Steps run for the test: create issue `HR-RECON-1` (object API) -> `GetIssueById` showed it `open` -> `CloseIssue` -> `GetIssueById` showed `status closed, resolutionType manual, resolutionNote` -> `DeleteIssue`. A second issue with all impacted fields was created through `CreateIssue`, read back, and deleted. `SC_Data.Issue` is back to 0 rows.
+
+HTTP note: calling the web endpoints from the host with `superuser`/`SYS` returned 401 in this instance (the `superuser` account has `ChangePassword=1`); the web apps `/api/SC/scdata/v1` and `/api/SC/scbi/v1` exist and use password auth. I did not change any security settings, so the HTTP routes above are taken from the dispatch class and the Workbench client, and the behaviour was verified by calling the same implementation classes in-process.
+
+## Business KPI
+
+A KPI is a row of `SC.Core.Analytics.KPI.KpiDefinition` (`name` unique; `label`, `description`, `type` `DeepSee`, `baseObject`, `status` `Active`, `watchingThreshold`, `warningThreshold`, `issueKpi`, `defaultIssueSeverity`, `analysisService`, `deepseeKpiSpec`), where `deepseeKpiSpec` (`SC.Core.Analytics.KPI.DeepseeKpiSpec`) holds `namespace`, `cube` (required), `kpiMeasure` (e.g. `%COUNT`), `valueType` (`raw|percentage`, required), `kpiConditions` (list of MDX members `[dim].[H1].[level].&[key]`, a single member or the `&[<null>]` key only on this release), `baseConditions`, `kpiDimensions` (`name,label,cubeDimension,parent`). It is registered by `SC.Core.API.KPI.KpiApiImpl:CreateKpiDefinition(body)` (HTTP `POST /api/SC/scbi/v1/kpi/definitions`; also `GET/PUT/DELETE .../kpi/definitions/{name}`, values `GET .../kpi/values/{name}`, listing `GET .../kpi/listings/{name}`). `KpiDefinition` is `%JSON.Adaptor`, so the JSON body maps 1:1.
+
+Verified: creating `HRReconKpi` (cube `SupplyShipmentCube`, `%COUNT`, condition `[actualTimeOfArrival].[H1].[value].&[<null>]`, `issueKpi` true, severity 3) succeeded and `GetKpiDefinition` returned it; it was deleted afterwards (`KpiDefinition` is empty on a fresh install). The 8 cubes (ConsolidatedInventory, Issue, PredictedInventory, ProductInventory, SalesOrder, SalesOrderLine, SalesShipment, SupplyShipment) are built and their fact tables populated (ProductInventory 120, SupplyShipment 1777).
+
+How a KPI raises issues: `SC.Core.Util.KpiIssueUtil:updateIssuesForKpi(kpiDef, .total, .new, .exist, .closed)` creates one issue per record matching the KPI conditions (`triggerType=KPI`, `triggerObjectId`=KPI name, `impactedObjectType`=`baseObject`, `impactedObjectId`=record uid, `severity`=`defaultIssueSeverity`, status `open`, uid a GUID, empty description) and closes issues whose record no longer matches (`processDatedKpiIssues`). It is triggered by a method call or by `POST /api/SC/scbi/v1/kpiissues` (`KpiApiImpl`-sibling `IssueApiImpl:UpdateKpiIssues`), and there is a scheduled task class `SC.Core.Tasks.UpdateKPIIssue` (the installed tasks are SC_SCDailyTask, SC_MasterTask, SC_LogPurgeTask; I could not read their bodies, so whether they call it is not confirmed). Verified: calling `updateIssuesForKpi` on `HRReconKpi` returned total=110 new=110 (1777 supply shipments, 1667 with arrival, so 110 undelivered), then the 110 test issues and the KPI were deleted. Issue-to-KPI link: `triggerType='KPI' AND triggerObjectId=<KPI name>`.
+
+Class bodies of SCO are deployed (no source), only signatures; the facts above come from signatures, XData URL maps and the runs described.
