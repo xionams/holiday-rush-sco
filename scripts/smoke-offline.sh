@@ -32,10 +32,17 @@ git clone -q "$SOURCE" "$WORK/clone"
 cd "$WORK/clone"
 echo "== build and start ($HR_PROJECT, web $HR_WEB_PORT)"
 docker compose -p "$HR_PROJECT" up -d --build
+READY=0
 for ((i = 0; i < TIMEOUT; i += 5)); do
-  [ "$(curl -s -o /dev/null -w '%{http_code}' "$SCO_UI")" = 200 ] && break
+  [ "$(curl -s -o /dev/null -w '%{http_code}' "$SCO_UI")" = 200 ] && READY=1 && break
   sleep 5
 done
+if [ "$READY" != 1 ]; then
+  echo "FAIL - the SCO portal did not answer 200 within ${TIMEOUT}s ($SCO_UI)"
+  docker compose -p "$HR_PROJECT" ps || true
+  echo "SMOKE-OFFLINE FAILED (not ready)"
+  exit 1
+fi
 
 CID=$(docker compose -p "$HR_PROJECT" ps -q sco)
 NET=$(docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}' "$CID")
