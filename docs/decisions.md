@@ -70,3 +70,9 @@ The planned thresholds already give a green/amber/red mix, so no tuning is neede
 - "Also on the list" under the SCO issues: up to four follow-ups read off the same payload (lots to sell within 3 days, humidity over threshold, the two red suppliers with the most overdue PO lines, the oldest late order), each linking to its section. They are not SCO issues and are labelled apart.
 - At-risk urgency labels: 1–3 days red, 4–7 amber, later neutral. The action link opens the API's issue JSON (SCO has no issue page, D9).
 - Screenshots come from `scripts/screenshots.sh` (Playwright image, `--network host`). The DeepSee dashboard was not captured: superuser's first login asks for a password change, which was not done.
+
+## D11. Final review fixes (2026-12-04)
+
+- **asOf cuts deliveries off.** `Data.Access.PurchaseOrderLines(asOf)` and `SalesOrderLines(asOf)` count only shipments that arrived on or before asOf; the facts and `/morning` pass their asOf. A past date now shows lines delivered later as open or openLate. Business-date figures are unchanged (the last arrival in the data is 2026-12-11 09:00).
+- **Totals, not the top 10.** `/morning` returns `atRiskTotal` and `useNextTotal`; the screen says "10 of 54 lots" and the summary line and follow-up count every lot in the window. `lateSales.oldest` lists lines still open past their date first (with `status`), and the "Oldest late order" follow-up uses only those.
+- **Loopback by default.** Both host ports are published on 127.0.0.1; `HR_BIND=0.0.0.0` opens the web port for hosted demos. The superserver mapping is kept (on 127.0.0.1) for IDE connections, though no script uses it. `System_Manager` is removed from `webgateway/CSP.ini`: the gateway then allows its management page only from inside its own container, where its health check runs (checked: the health check still passes; from the host the page answers "not authorized"). No user or password was changed.

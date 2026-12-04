@@ -11,7 +11,8 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
     ports:
-      - "${HR_SUPERSERVER_PORT:-1972}:1972"
+      # Superserver (IDE/driver connections) on the loopback only; nothing in this repo needs it from the host.
+      - "127.0.0.1:${HR_SUPERSERVER_PORT:-1972}:1972"
 
   webgateway:
     image: containers.intersystems.com/intersystems/webgateway:2026.1
@@ -21,7 +22,8 @@ services:
       sco:
         condition: service_healthy
     ports:
-      - "${HR_WEB_PORT:-52773}:80"
+      # Loopback by default. HR_BIND=0.0.0.0 publishes the web port on every interface (hosted demos only).
+      - "${HR_BIND:-127.0.0.1}:${HR_WEB_PORT:-52773}:80"
     environment:
       - ISC_CSP_CONF_FILE=/webgateway-shared/CSP.conf
       - ISC_CSP_INI_FILE=/webgateway-shared/CSP.ini

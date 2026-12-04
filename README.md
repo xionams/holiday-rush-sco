@@ -24,7 +24,7 @@ Stop and remove with `docker compose down -v`.
 
 ## URLs
 
-Host ports are 52773 (web) and 1972 (superserver); override with `HR_WEB_PORT` and `HR_SUPERSERVER_PORT`.
+Host ports are 52773 (web) and 1972 (superserver); override with `HR_WEB_PORT` and `HR_SUPERSERVER_PORT`. Both are published on 127.0.0.1 only, so the stack is reachable from this machine and not from the network. For a hosted demo, publish the web port on every interface with `HR_BIND=0.0.0.0 docker compose up -d` (the superserver stays on 127.0.0.1). The Web Gateway's management page answers only inside its own container.
 
 | What | URL |
 |---|---|
@@ -40,7 +40,7 @@ The API and `/sam/` are read-only and need no login. API reference: [docs/openap
 
 ## Credentials
 
-`superuser` / `SYS` for the portal and the dashboard. The SCO image asks for a new password at the first portal login; this is the image's own behaviour and is awaiting the owner's decision, so the first login may require choosing one.
+`superuser` / `SYS` for the portal and the dashboard. The image asks for a new superuser password at the first portal login.
 
 ## How each contest task is met
 
