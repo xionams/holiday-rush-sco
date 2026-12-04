@@ -111,6 +111,7 @@ code { font-size: 12px; }
   border-radius: 13px;
   padding: 2px 8px;
 }
+.shown-note { font-size: 12px; color: var(--ink-3); margin: 0 0 4px; }
 .count-note { font-size: 12px; color: var(--ink-2); font-weight: 600; white-space: nowrap; }
 .card-body { flex: 1; min-height: 0; }
 .card-foot { display: flex; justify-content: flex-end; gap: 16px; margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--line); }

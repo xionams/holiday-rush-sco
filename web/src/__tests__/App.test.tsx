@@ -119,7 +119,9 @@ describe("Sam's Morning", () => {
       payload((m) => {
         m.actions = [];
         m.atRisk = [];
+        m.atRiskTotal = { lots: 0, units: 0, within3Days: { lots: 0, units: 0, lastExpiry: null } };
         m.useNext = [];
+        m.useNextTotal = 0;
         m.suppliers = [];
         m.lateSales = { count: 0, pct: 0, oldest: [] };
         m.humidity.warehouses = [];
@@ -149,11 +151,51 @@ describe("Sam's Morning", () => {
     await loaded();
     const list = within(screen.getByRole("region", { name: "Today's actions" })).getByRole("list", { name: /also on the list/i });
     const items = within(list).getAllByRole("listitem").map((li) => li.textContent ?? "");
-    const soon = fixture.atRisk.filter((l) => l.daysToExpiry <= 3).length;
-    expect(items[0]).toContain(`${soon} lots`);
+    expect(items[0]).toContain(`${fixture.atRiskTotal.within3Days.lots} lots`);
     const worst = fixture.suppliers.find((s) => s.status === "red")!;
     expect(items.some((t) => t.includes(worst.name))).toBe(true);
     expect(within(list).getAllByRole("link")[0].getAttribute("href")).toBe("#atrisk");
+  });
+
+  it("shows the at-risk totals for the whole window, not only the listed lots", async () => {
+    serve(
+      payload((m) => {
+        m.atRiskTotal = { lots: 54, units: 64569, within3Days: { lots: 12, units: 20345, lastExpiry: "2026-12-14" } };
+        m.useNextTotal = 18;
+      }),
+    );
+    render(<App />);
+    await loaded();
+    const card = screen.getByRole("region", { name: "At risk / use next" });
+    expect(within(card).getByText("64,569 units at risk")).toBeTruthy();
+    expect(within(card).getByText(`${fixture.atRisk.length} of 54 lots`)).toBeTruthy();
+    expect(within(card).getByText(`${fixture.useNext.length} of 18 items`)).toBeTruthy();
+    expect(screen.getByText(/^Today: .*12 lots to sell within 3 days/)).toBeTruthy();
+    const list = within(screen.getByRole("region", { name: "Today's actions" })).getByRole("list", { name: /also on the list/i });
+    expect(within(list).getAllByRole("listitem")[0].textContent).toContain("12 lots (20,345 units) expiring by");
+  });
+
+  it("bases the oldest-late-order follow-up only on lines still open past their date", async () => {
+    serve(
+      payload((m) => {
+        m.lateSales.oldest = [
+          { soId: "SO-SHIPPED", productName: "Shipped Late Shortbread", promisedDate: "2026-11-20", daysLate: 9, status: "late" },
+          { soId: "SO-OPEN", productName: "Still Waiting Stollen", promisedDate: "2026-12-01", daysLate: 4, status: "openLate" },
+        ];
+      }),
+    );
+    render(<App />);
+    await loaded();
+    const list = within(screen.getByRole("region", { name: "Today's actions" })).getByRole("list", { name: /also on the list/i });
+    const items = within(list).getAllByRole("listitem").map((li) => li.textContent ?? "");
+    expect(items.some((t) => t.includes("Still Waiting Stollen"))).toBe(true);
+    expect(items.some((t) => t.includes("Shipped Late Shortbread"))).toBe(false);
+    cleanup();
+    serve(payload((m) => (m.lateSales.oldest = m.lateSales.oldest.map((l) => ({ ...l, status: "late" as const })))));
+    render(<App />);
+    await loaded();
+    const list2 = within(screen.getByRole("region", { name: "Today's actions" })).getByRole("list", { name: /also on the list/i });
+    expect(within(list2).queryByText(/oldest late order/i)).toBeNull();
   });
 
   it("gives supplier status a text label, not only a colour", async () => {

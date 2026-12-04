@@ -37,9 +37,9 @@ async function fetchMorning(asOf: string | null, signal: AbortSignal): Promise<M
 function Glance({ m }: { m: Morning }) {
   const parts: string[] = [];
   parts.push(m.actions.length ? plural(m.actions.length, "open issue") : "no open issues");
-  const soon = m.atRisk.filter((l) => l.daysToExpiry <= 3).length;
+  const soon = m.atRiskTotal.within3Days.lots;
   if (soon) parts.push(`${plural(soon, "lot")} to sell within 3 days`);
-  else if (m.atRisk.length) parts.push(`${plural(m.atRisk.length, "lot")} expiring within 3 weeks`);
+  else if (m.atRiskTotal.lots) parts.push(`${plural(m.atRiskTotal.lots, "lot")} expiring within 3 weeks`);
   const red = m.suppliers.filter((s) => s.status === "red").length;
   if (red) parts.push(`${plural(red, "supplier")} in the red`);
   if (m.lateSales.count) parts.push(`${plural(m.lateSales.count, "late order line")}`);
@@ -117,7 +117,7 @@ export default function App() {
       {data && (
         <main className={`grid ${loading ? "is-stale" : ""}`} aria-busy={loading}>
           <Actions actions={data.actions} followUps={followUps(data)} issuesLink={data.links.issues} dashboardLink={data.links.dashboard} />
-          <AtRisk atRisk={data.atRisk} useNext={data.useNext} dashboardLink={data.links.dashboard} />
+          <AtRisk atRisk={data.atRisk} total={data.atRiskTotal} useNext={data.useNext} useNextTotal={data.useNextTotal} dashboardLink={data.links.dashboard} />
           <Suppliers suppliers={data.suppliers} dashboardLink={data.links.dashboard} />
           <LateSales lateSales={data.lateSales} dashboardLink={data.links.dashboard} />
           <Humidity humidity={data.humidity} dashboardLink={data.links.dashboard} />

@@ -63,6 +63,33 @@ Method TestAtRiskWindowLimitAndNames()
     }
 }
 
+/// The at-risk totals cover every lot in the window, not only the 10 listed; checked against SQL.
+Method TestAtRiskTotalsMatchSql()
+{
+    for asOf = ..AsOf(), ..AsOf() - 10 {
+        set m = ##class(HolidayRush.API.Morning).Build(asOf), t = m.atRiskTotal
+        set from = $zdate(asOf + 1, 3) _ " 00:00:00", to = $zdate(asOf + 22, 3) _ " 00:00:00", soon = $zdate(asOf + 4, 3) _ " 00:00:00"
+        set sql = "SELECT COUNT(*), SUM(quantity), MAX(expirationDate) FROM SC_Data.ProductInventory WHERE quantity > 0 AND expirationDate >= ? AND expirationDate < ?"
+        set rs = ##class(%SQL.Statement).%ExecDirect(, sql, from, to)
+        do rs.%Next()
+        do $$$AssertEquals(t.lots, rs.%GetData(1), $zdate(asOf, 3) _ " lots in the 3-week window")
+        do $$$AssertEquals(t.units, +rs.%GetData(2), $zdate(asOf, 3) _ " units in the 3-week window")
+        set rs = ##class(%SQL.Statement).%ExecDirect(, sql, from, soon)
+        do rs.%Next()
+        do $$$AssertEquals(t.within3Days.lots, rs.%GetData(1), $zdate(asOf, 3) _ " lots within 3 days")
+        do $$$AssertEquals(t.within3Days.units, +rs.%GetData(2), $zdate(asOf, 3) _ " units within 3 days")
+        do $$$AssertEquals(t.within3Days.lastExpiry, $select(rs.%GetData(1): $extract(rs.%GetData(3), 1, 10), 1: ""), $zdate(asOf, 3) _ " last expiry within 3 days")
+        do $$$AssertTrue(t.lots '< m.atRisk.%Size(), "total is at least the listed lots")
+        // useNext: one item per item with a pickable lot
+        set items = 0, names = ##class(HolidayRush.Data.Access).ItemNames(), it = names.%GetIterator()
+        while it.%GetNext(.item) {
+            if ##class(HolidayRush.Lots.Rule).Pick(##class(HolidayRush.Data.Access).LotsForItem(item), asOf).lot '= "" set items = items + 1
+        }
+        do $$$AssertEquals(m.useNextTotal, items, $zdate(asOf, 3) _ " items with a lot to use next")
+    }
+    do $$$AssertTrue(##class(HolidayRush.API.Morning).Build(..AsOf()).atRiskTotal.lots > 10, "more lots at risk than the list shows")
+}
+
 Method TestUseNextIsOneSafeLotPerItemEarliestFirst()
 {
     set list = ##class(HolidayRush.API.Morning).Build(..AsOf()).useNext
@@ -104,13 +131,19 @@ Method TestLateSalesMatchTheFacts()
     do $$$AssertEquals(ls.count, late, "late count")
     do $$$AssertTrue($zabs(ls.pct - (100 * late / counted)) < 0.06, "pct " _ ls.pct)
     do $$$AssertEquals(ls.oldest.%Size(), 5, "five oldest")
-    set it = ls.oldest.%GetIterator(), prev = ""
+    // Lines still open past their date come first (most days late first), then lines shipped late.
+    set it = ls.oldest.%GetIterator(), prev = "", prevStatus = "openLate"
     while it.%GetNext(, .r) {
         do $$$AssertTrue(r.daysLate > 0, "late " _ r.daysLate)
-        if prev '= "" do $$$AssertTrue(r.daysLate '> prev, "most days late first")
-        set prev = r.daysLate
+        do $$$AssertTrue((r.status = "openLate") || (r.status = "late"), "status " _ r.status)
+        do $$$AssertTrue('((prevStatus = "late") && (r.status = "openLate")), "openLate before late")
+        if (prev '= "") && (r.status = prevStatus) do $$$AssertTrue(r.daysLate '> prev, "most days late first")
+        set prev = r.daysLate, prevStatus = r.status
     }
-    do $$$AssertEquals(ls.oldest.%Get(0).daysLate, ..Scalar("SELECT MAX(DaysLate) FROM HolidayRush_Facts.SOLine"), "worst line")
+    set openLate = ..Scalar("SELECT COUNT(*) FROM HolidayRush_Facts.SOLine WHERE Status = 'openLate'")
+    do $$$AssertTrue(openLate > 0, "the business date has open late lines: " _ openLate)
+    do $$$AssertEquals(ls.oldest.%Get(0).status, "openLate", "first is still open")
+    do $$$AssertEquals(ls.oldest.%Get(0).daysLate, ..Scalar("SELECT MAX(DaysLate) FROM HolidayRush_Facts.SOLine WHERE Status = 'openLate'"), "worst open line")
 }
 
 /// Any asOf is computed in memory: the stored facts are neither read nor changed.

@@ -134,7 +134,7 @@ check "dashboard viewer URL answers 200 ($DASH_URL)" http_200 "$DASH_URL"
 MORNING=$(curl -s "$API/morning" || true)
 check "morning: 200" test "$(code "$API/morning")" = 200
 check "morning: JSON with every top-level key" \
-  test "$(echo "$MORNING" | jq -r '[.businessDate, .actions, .atRisk, .useNext, .suppliers, .lateSales, .humidity, .links] | map(. != null) | all' 2>/dev/null)" = true
+  test "$(echo "$MORNING" | jq -r '[.businessDate, .actions, .atRisk, .atRiskTotal, .useNext, .useNextTotal, .suppliers, .lateSales, .humidity, .links] | map(. != null) | all' 2>/dev/null)" = true
 check "morning: businessDate $BIZ, links.issues null, 6 suppliers sorted ascending by onTimePct" \
   test "$(echo "$MORNING" | jq -r '[.businessDate, .links.issues, (.suppliers | length), ([.suppliers[].onTimePct] == ([.suppliers[].onTimePct] | sort))] | map(tostring) | join(" ")' 2>/dev/null)" = "$BIZ null 6 true"
 check "morning: the open demo humidity issue is an action" \
@@ -143,6 +143,8 @@ ACTION_LINK=$(echo "$MORNING" | jq -r '.actions[0].link' 2>/dev/null)
 check "morning: the first action's link resolves ($ACTION_LINK)" test "$(code "$BASE$ACTION_LINK")" = 200
 check "morning: atRisk has 1 to 10 lots, each 1 to 21 days from expiry" \
   test "$(echo "$MORNING" | jq -r '[(.atRisk | length) as $n | ($n >= 1 and $n <= 10), (.atRisk | all(.daysToExpiry >= 1 and .daysToExpiry <= 21))] | all' 2>/dev/null)" = true
+check "morning: atRiskTotal counts every lot in the window (at least the listed ones, units >= listed units)" \
+  test "$(echo "$MORNING" | jq -r '(.atRiskTotal.lots >= (.atRisk | length)) and (.atRiskTotal.units >= ([.atRisk[].quantity] | add // 0)) and (.useNextTotal >= (.useNext | length))' 2>/dev/null)" = true
 check "morning: humidity has a warehouse with threshold 70" \
   test "$(echo "$MORNING" | jq -r '(.humidity.warehouses | length >= 1) and (.humidity.warehouses | all(.threshold == 70))' 2>/dev/null)" = true
 check "morning?asOf=bad: 400" test "$(code "$API/morning?asOf=bad")" = 400

@@ -102,6 +102,15 @@
       "daysToExpiry": 4
     }
   ],
+  "atRiskTotal": {
+    "lots": 54,
+    "units": 64569,
+    "within3Days": {
+      "lots": 6,
+      "units": 8392,
+      "lastExpiry": "2026-12-14"
+    }
+  },
   "useNext": [
     {
       "itemId": "PART002",
@@ -174,6 +183,7 @@
       "daysToExpiry": 31
     }
   ],
+  "useNextTotal": 16,
   "suppliers": [
     {
       "supplierId": "SUP-0005",
@@ -226,31 +236,36 @@
         "soId": "2db04920-4f01-43ab-82b1-afed4040afe0",
         "productName": "Gingerbread House Kit Basket",
         "promisedDate": "2026-12-03",
-        "daysLate": 8
+        "daysLate": 8,
+        "status": "openLate"
       },
       {
         "soId": "2db04920-4f01-43ab-82b1-afed4040afe0",
         "productName": "Peppermint Lovers Basket",
         "promisedDate": "2026-12-03",
-        "daysLate": 8
+        "daysLate": 8,
+        "status": "openLate"
       },
       {
         "soId": "2db04920-4f01-43ab-82b1-afed4040afe0",
         "productName": "Classic Holiday Cookie Basket",
         "promisedDate": "2026-12-03",
-        "daysLate": 8
+        "daysLate": 8,
+        "status": "openLate"
       },
       {
         "soId": "537c45a3-b52d-47c1-bc94-d705d942a6ee",
         "productName": "Classic Holiday Cookie Basket",
         "promisedDate": "2026-12-03",
-        "daysLate": 8
+        "daysLate": 8,
+        "status": "openLate"
       },
       {
         "soId": "537c45a3-b52d-47c1-bc94-d705d942a6ee",
         "productName": "Nutcracker Nut Sampler",
         "promisedDate": "2026-12-03",
-        "daysLate": 8
+        "daysLate": 8,
+        "status": "openLate"
       }
     ]
   },

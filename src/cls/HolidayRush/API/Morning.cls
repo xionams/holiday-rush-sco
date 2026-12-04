@@ -9,6 +9,9 @@ Parameter LISTLIMIT = 10;
 
 Parameter OLDESTLIMIT = 5;
 
+/// At-risk lots expiring within this many days are "sell now" (the totals' within3Days).
+Parameter SOONDAYS = 3;
+
 Parameter DASHBOARD = "/csp/SC/_DeepSee.UserPortal.DashboardViewer.zen?DASHBOARD=HolidayRush/Warehouse.dashboard";
 
 /// Base of the per-issue link (the API's own issue route; SCO ships no page that shows one issue).
@@ -18,11 +21,14 @@ Parameter ISSUEBASE = "/api/holidayrush/v1/issues/";
 ClassMethod Build(pAsOf As %Date) As %DynamicObject
 {
     set names = ##class(HolidayRush.Data.Access).ItemNames(), lots = ##class(HolidayRush.Data.Access).AllLots()
+    set atRisk = ..AtRisk(lots, names, pAsOf, .atRiskTotal), useNext = ..UseNext(lots, names, pAsOf, .useNextTotal)
     quit {
         "businessDate": ($zdate(pAsOf, 3)),
         "actions": (..Actions()),
-        "atRisk": (..AtRisk(lots, names, pAsOf)),
-        "useNext": (..UseNext(lots, names, pAsOf)),
+        "atRisk": (atRisk),
+        "atRiskTotal": (atRiskTotal),
+        "useNext": (useNext),
+        "useNextTotal": (useNextTotal),
         "suppliers": (..Suppliers(pAsOf)),
         "lateSales": (..LateSales(pAsOf)),
         "humidity": (..Humidity()),
@@ -57,23 +63,34 @@ ClassMethod Actions() As %DynamicArray
     quit out
 }
 
-ClassMethod AtRisk(pLots As %DynamicArray, pNames As %DynamicObject, pAsOf As %Date) As %DynamicArray
+/// The first LISTLIMIT at-risk lots. pTotal returns every lot in the window:
+/// {"lots", "units", "within3Days": {"lots", "units", "lastExpiry" (YYYY-MM-DD, null if none)}}.
+ClassMethod AtRisk(pLots As %DynamicArray, pNames As %DynamicObject, pAsOf As %Date, Output pTotal As %DynamicObject) As %DynamicArray
 {
     set all = ##class(HolidayRush.Lots.Rule).AtRisk(pLots, pAsOf), out = [], it = all.%GetIterator()
+    set soon = {"lots": 0, "units": 0, "lastExpiry": ""}, pTotal = {"lots": 0, "units": 0, "within3Days": (soon)}
     while it.%GetNext(, .lot) {
-        if out.%Size() = ..#LISTLIMIT quit
+        set pTotal.lots = pTotal.lots + 1, pTotal.units = pTotal.units + lot.quantity
+        if lot.daysToExpiry '> ..#SOONDAYS {
+            set soon.lots = soon.lots + 1, soon.units = soon.units + lot.quantity
+            if lot.expiry ] soon.lastExpiry set soon.lastExpiry = lot.expiry
+        }
+        if out.%Size() = ..#LISTLIMIT continue
         do out.%Push({
             "lotId": (lot.lotId), "itemId": (lot.itemId), "itemName": (pNames.%Get(lot.itemId)),
             "locationId": (lot.locationId), "quantity": (lot.quantity), "expiry": (lot.expiry),
             "daysToExpiry": (lot.daysToExpiry)
         })
     }
+    if soon.lastExpiry = "" do soon.%Set("lastExpiry", "", "null")
     quit out
 }
 
-/// The lot Lots.Rule.Pick chooses for each item that has one, earliest expiry first.
-ClassMethod UseNext(pLots As %DynamicArray, pNames As %DynamicObject, pAsOf As %Date) As %DynamicArray
+/// The lot Lots.Rule.Pick chooses for each item that has one, earliest expiry first (the first LISTLIMIT).
+/// pTotal returns how many items have one.
+ClassMethod UseNext(pLots As %DynamicArray, pNames As %DynamicObject, pAsOf As %Date, Output pTotal As %Integer) As %DynamicArray
 {
+    set pTotal = 0
     set it = pLots.%GetIterator()
     while it.%GetNext(, .lot) {
         if '$data(byItem(lot.itemId)) set byItem(lot.itemId) = []
@@ -83,7 +100,7 @@ ClassMethod UseNext(pLots As %DynamicArray, pNames As %DynamicObject, pAsOf As %
     for {
         set item = $order(byItem(item)) quit:item=""
         set lot = ##class(HolidayRush.Lots.Rule).Pick(byItem(item), pAsOf).lot
-        if lot '= "" set picks(lot.daysToExpiry, item) = lot
+        if lot '= "" set picks(lot.daysToExpiry, item) = lot, pTotal = pTotal + 1
     }
     set out = [], d = ""
     for {
@@ -139,8 +156,9 @@ ClassMethod Suppliers(pAsOf As %Date) As %DynamicArray
     quit out
 }
 
-/// Late sales order lines (shipped late, or still open past the promised date) among the decided ones, and the
-/// five that are or were latest by the most days.
+/// Late sales order lines (shipped late, or still open past the promised date) among the decided ones, and five
+/// of them: the lines still open past their date first (status openLate), then those shipped late (status late),
+/// each group most days late first.
 ClassMethod LateSales(pAsOf As %Date) As %DynamicObject
 {
     set it = ##class(HolidayRush.Data.Access).SalesOrderLines(pAsOf).%GetIterator(), counted = 0, late = 0
@@ -152,20 +170,26 @@ ClassMethod LateSales(pAsOf As %Date) As %DynamicObject
         if (status = "onTime") continue
         set late = late + 1
         set days = line.daysLate
-        set worst(-days, r.soId, r.lineId) = {
-            "soId": (r.soId), "productName": (r.productName), "promisedDate": (r.promisedDate), "daysLate": (days)
+        // Rank 1: still open past the promised date (something to chase); rank 2: shipped late.
+        set worst($select(status = "openLate": 1, 1: 2), -days, r.soId, r.lineId) = {
+            "soId": (r.soId), "productName": (r.productName), "promisedDate": (r.promisedDate), "daysLate": (days),
+            "status": (status)
         }
     }
-    set oldest = [], d = ""
+    set oldest = [], rank = ""
     for {
-        set d = $order(worst(d)) quit:d=""
-        set so = ""
+        set rank = $order(worst(rank)) quit:rank=""
+        set d = ""
         for {
-            set so = $order(worst(d, so)) quit:so=""
-            set line = ""
+            set d = $order(worst(rank, d)) quit:d=""
+            set so = ""
             for {
-                set line = $order(worst(d, so, line)) quit:line=""
-                if oldest.%Size() < ..#OLDESTLIMIT do oldest.%Push(worst(d, so, line))
+                set so = $order(worst(rank, d, so)) quit:so=""
+                set line = ""
+                for {
+                    set line = $order(worst(rank, d, so, line)) quit:line=""
+                    if oldest.%Size() < ..#OLDESTLIMIT do oldest.%Push(worst(rank, d, so, line))
+                }
             }
         }
     }

@@ -33,6 +33,14 @@ export interface UseNextLot {
   daysToExpiry: number;
 }
 
+/** Every lot in the 3-week window (atRisk lists only the first 10). */
+export interface AtRiskTotal {
+  lots: number;
+  units: number;
+  /** The lots expiring within 3 days. lastExpiry is YYYY-MM-DD, or null when there is none. */
+  within3Days: { lots: number; units: number; lastExpiry: string | null };
+}
+
 export interface Supplier {
   supplierId: string;
   name: string;
@@ -46,6 +54,8 @@ export interface LateLine {
   productName: string;
   promisedDate: string;
   daysLate: number;
+  /** openLate: still not fully shipped past the promised date; late: shipped after it. */
+  status: "openLate" | "late";
 }
 
 export interface LateSales {
@@ -85,7 +95,10 @@ export interface Morning {
   businessDate: string;
   actions: Action[];
   atRisk: AtRiskLot[];
+  atRiskTotal: AtRiskTotal;
   useNext: UseNextLot[];
+  /** Items that have a lot to use next (useNext lists only the first 10). */
+  useNextTotal: number;
   suppliers: Supplier[];
   lateSales: LateSales;
   humidity: Humidity;

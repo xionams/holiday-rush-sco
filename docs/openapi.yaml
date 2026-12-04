@@ -87,7 +87,8 @@ paths:
       summary: Everything Sam's Morning screen shows, in one response
       description: |
         Open actions, lots at risk, the lot to use next per item, supplier on-time, late sales orders and humidity.
-        Supplier and late-sales figures are computed in memory for `asOf`; nothing is written. Lots and issues are as
+        Supplier and late-sales figures are computed in memory for `asOf`, counting only deliveries (receipts and
+        sales shipments) that arrived on or before `asOf`; nothing is written. Lots and issues are as
         of now except that expiry days are counted from `asOf`. The humidity block is the live stream per warehouse,
         or the demo stream where a warehouse has no live reading yet.
       operationId: morning
@@ -194,7 +195,7 @@ components:
         status: { type: string, description: "SCO status (open, closed, ...)." }
     Morning:
       type: object
-      required: [businessDate, actions, atRisk, useNext, suppliers, lateSales, humidity, links]
+      required: [businessDate, actions, atRisk, atRiskTotal, useNext, useNextTotal, suppliers, lateSales, humidity, links]
       properties:
         businessDate: { type: string, format: date, description: The asOf date used (the business date by default). }
         actions:
@@ -225,6 +226,21 @@ components:
               quantity: { type: number }
               expiry: { type: string, format: date }
               daysToExpiry: { type: integer, minimum: 1, maximum: 21 }
+        atRiskTotal:
+          type: object
+          description: Every lot in the at-risk window (atRisk lists only the first 10).
+          required: [lots, units, within3Days]
+          properties:
+            lots: { type: integer, description: Lots with stock expiring after asOf but within 21 days. }
+            units: { type: number, description: Their total quantity. }
+            within3Days:
+              type: object
+              description: The lots among them that expire within 3 days of asOf.
+              required: [lots, units, lastExpiry]
+              properties:
+                lots: { type: integer }
+                units: { type: number }
+                lastExpiry: { type: string, format: date, nullable: true, description: The latest expiry among them; null when there is none. }
         useNext:
           type: array
           maxItems: 10
@@ -238,6 +254,7 @@ components:
               lotId: { type: string }
               expiry: { type: string, format: date }
               daysToExpiry: { type: integer, minimum: 22 }
+        useNextTotal: { type: integer, description: Items that have a lot to use next (useNext lists only the first 10). }
         suppliers:
           type: array
           description: Every supplier, lowest on-time percentage first.
@@ -259,15 +276,16 @@ components:
             oldest:
               type: array
               maxItems: 5
-              description: The lines that are or were late by the most days.
+              description: "Five late lines: those still open past the promised date first, then those shipped late; each group most days late first."
               items:
                 type: object
-                required: [soId, productName, promisedDate, daysLate]
+                required: [soId, productName, promisedDate, daysLate, status]
                 properties:
                   soId: { type: string }
                   productName: { type: string }
                   promisedDate: { type: string, format: date }
                   daysLate: { type: integer }
+                  status: { type: string, enum: [openLate, late], description: "openLate: not fully shipped and past the promised date. late: shipped after it." }
         humidity:
           type: object
           required: [sourceStatus, warehouses]
