@@ -56,6 +56,31 @@ done
 check "SCO Management Portal answers 200 ($SCO_UI)" http_200 "$SCO_UI"
 # The unauthenticated, read-only role must be enough for the morning summary on a stack no test has touched yet.
 check "cold stack, before any test: /morning answers 200 without credentials" http_200 "$BASE/api/holidayrush/v1/morning"
+
+# Fresh-install state, read before the unit suite (which writes test rows of its own).
+iris_value() { # iris_value <objectscript expression>: prints the value of the expression
+  "${DC[@]}" exec -T sco iris session IRIS -U "$NS" 2>/dev/null <<EOS | tr -d '\r' | sed -n 's/^HR-VAL://p' | head -1
+write "HR-VAL:", $1, !
+halt
+EOS
+}
+sql_count() { # sql_count <SELECT COUNT(*) ...>: prints the count (single quotes in the SQL are fine)
+  iris_value "##class(HolidayRush.Tests.Humidity).Count(\"$1\")"
+}
+OPEN_DEMO="SELECT COUNT(*) FROM SC_Data.Issue WHERE source = 'demo' AND status = 'open' AND impactedObjectType = 'Location'"
+check "fresh install: exactly 1 open demo humidity issue (SCO Issue Management)" test "$(sql_count "$OPEN_DEMO")" = 1
+check "fresh install: humidity KPI HolidayRushHumidity registered once" \
+  test "$(sql_count "SELECT COUNT(*) FROM SC_Core_Analytics_KPI.KpiDefinition WHERE name = 'HolidayRushHumidity'")" = 1
+check "fresh install: dashboard HolidayRush/Warehouse.dashboard exists once in the BI user library" \
+  test "$(sql_count "SELECT COUNT(*) FROM %DeepSee_UserLibrary.FolderItem WHERE fullName = 'HolidayRush/Warehouse.dashboard'")" = 1
+check "fresh install: warehouse KPIs registered once each" \
+  test "$(sql_count "SELECT COUNT(*) FROM SC_Core_Analytics_KPI.KpiDefinition WHERE name IN ('HolidayRushExpiringPct','HolidayRushLateSalesOrders','HolidayRushRevenueByProduct')")" = 3
+if [ "$NOCLONE" = 0 ]; then
+  # The image carries no live humidity data: the only live rows are from polls since this container started,
+  # and two readings are needed to open an episode, so a container this young has no live episode or issue.
+  check "fresh container: 0 live humidity episodes and 0 live (open-meteo) issues from the image build" \
+    test "$(sql_count "SELECT COUNT(*) FROM HolidayRush_Humidity.Episode WHERE IsDemo = 0")/$(sql_count "SELECT COUNT(*) FROM SC_Data.Issue WHERE source = 'open-meteo'")" = 0/0
+fi
 check "%UnitTest suite passes in the fresh install" scripts/test.sh HolidayRush.Tests
 # --- later tasks append assertions below this line ---
 
@@ -98,17 +123,7 @@ check "wrong method (POST health): 405 JSON" bash -c "[ \"\$(curl -s -o /dev/nul
 check "errors are Content-Type application/json" jtype "$API/items/NO-SUCH-ITEM/next-lot"
 check "no CORS header on responses" bash -c "! curl -s -D - -o /dev/null '$API/health' | grep -qi '^access-control-allow-origin'"
 
-# --- Task 6: humidity alerts (demo episode, SCO issue, production host) ---
-iris_value() { # iris_value <objectscript expression>: prints the value of the expression
-  "${DC[@]}" exec -T sco iris session IRIS -U "$NS" 2>/dev/null <<EOS | tr -d '\r' | sed -n 's/^HR-VAL://p' | head -1
-write "HR-VAL:", $1, !
-halt
-EOS
-}
-OPEN_DEMO='##class(HolidayRush.Tests.Humidity).Count("SELECT COUNT(*) FROM SC_Data.Issue WHERE source = '"'"'demo'"'"' AND status = '"'"'open'"'"' AND impactedObjectType = '"'"'Location'"'"'")'
-check "fresh install: exactly 1 open demo humidity issue (SCO Issue Management)" test "$(iris_value "$OPEN_DEMO")" = 1
-check "fresh install: humidity KPI HolidayRushHumidity registered once" \
-  test "$(iris_value '##class(HolidayRush.Tests.Humidity).Count("SELECT COUNT(*) FROM SC_Core_Analytics_KPI.KpiDefinition WHERE name = '"'"'HolidayRushHumidity'"'"'")')" = 1
+# --- Task 6: humidity alerts (demo episode, SCO issue, production host); the fresh-install counts are above ---
 echo "== ${DC[*]} restart"
 "${DC[@]}" restart
 for ((i = 0; i < TIMEOUT; i += 5)); do http_200 "$SCO_UI" && break; sleep 5; done
@@ -118,15 +133,11 @@ for ((i = 0; i < 180; i += 5)); do
   [ "${HOST:-0}" -ge 1 ] && break
   sleep 5
 done
-check "after restart: still exactly 1 open demo humidity issue" test "$(iris_value "$OPEN_DEMO")" = 1
+check "after restart: still exactly 1 open demo humidity issue" test "$(sql_count "$OPEN_DEMO")" = 1
 check "after restart: the humidity poll host is running in SCO's production" test "${HOST:-0}" -ge 1
 
 # --- Task 7: warehouse cubes, KPIs and dashboard ---
 DASH_URL="$BASE/csp/$NS/_DeepSee.UserPortal.DashboardViewer.zen?DASHBOARD=HolidayRush/Warehouse.dashboard"
-check "fresh install: dashboard HolidayRush/Warehouse.dashboard exists once in the BI user library" \
-  test "$(iris_value '##class(HolidayRush.Tests.Humidity).Count("SELECT COUNT(*) FROM %DeepSee_UserLibrary.FolderItem WHERE fullName = '"'"'HolidayRush/Warehouse.dashboard'"'"'")')" = 1
-check "fresh install: warehouse KPIs registered once each" \
-  test "$(iris_value '##class(HolidayRush.Tests.Humidity).Count("SELECT COUNT(*) FROM SC_Core_Analytics_KPI.KpiDefinition WHERE name IN ('"'"'HolidayRushExpiringPct'"'"','"'"'HolidayRushLateSalesOrders'"'"','"'"'HolidayRushRevenueByProduct'"'"')")')" = 3
 # Not logged in, the viewer answers 200 with the login page (it never gave 401 or a redirect when checked).
 check "dashboard viewer URL answers 200 ($DASH_URL)" http_200 "$DASH_URL"
 
