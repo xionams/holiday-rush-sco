@@ -189,4 +189,37 @@ Method TestDashboardAndPivots()
     do $$$AssertEquals(..Scalar("SELECT COUNT(*) FROM %DeepSee_UserLibrary.FolderItem WHERE fullName LIKE 'HolidayRush/%' AND fullName LIKE '%.dashboard'"), 1, "one dashboard in the folder")
 }
 
+/// The dashboard file's meter thresholds are copies of the class constants; this keeps them in step.
+/// worstSupplier keeps its inverted band (lower 90, upper 75: higher is better); see docs/data-model.md.
+Method TestDashboardMeterThresholdsMatchTheConstants()
+{
+    do $$$AssertStatusOK(##class(HolidayRush.Setup).SetupDashboard(), "SetupDashboard (imports the DFI file)")
+    set w = "HolidayRush.BI.WarehouseKPIs", t = "HolidayRush.Timeliness", h = "HolidayRush.BI.HumidityKPI"
+    set expect("expiring") = $parameter(w, "EXPIRINGWATCH") _ "/" _ $parameter(w, "EXPIRINGWARN")
+    set expect("lateSO") = $parameter(w, "LATESOWATCH") _ "/" _ $parameter(w, "LATESOWARN")
+    set expect("worstSupplier") = $parameter(t, "GREENFROM") _ "/" _ $parameter(t, "AMBERFROM")
+    set expect("humidity") = $parameter(h, "WATCHING") _ "/" _ $parameter(h, "WARNING")
+    do $$$AssertEquals($parameter(h, "WATCHING"), ##class(HolidayRush.Humidity.Rule).#OPENABOVE, "humidity KPI watching = alert level")
+    set dash = ##class(%DeepSee.Dashboard.Definition).%OpenId(..LibraryId("HolidayRush/Warehouse.dashboard"))
+    do $$$AssertTrue($isobject(dash), "dashboard opens")
+    if '$isobject(dash) quit
+    for i = 1:1:dash.widgets.Count() {
+        set wd = dash.widgets.GetAt(i)
+        if wd.type '= "meter" continue
+        set dp = wd.dataProperties.GetAt(1), seen(wd.name) = ""
+        do $$$AssertTrue($data(expect(wd.name)), "meter " _ wd.name _ " is known")
+        do $$$AssertEquals(dp.thresholdLower _ "/" _ dp.thresholdUpper, $get(expect(wd.name)), "meter " _ wd.name _ " thresholds")
+    }
+    for name = "expiring", "lateSO", "worstSupplier", "humidity" { do $$$AssertTrue($data(seen(name)), "meter " _ name _ " present") }
+    // The KPI descriptions state the thresholds they are registered with.
+    set defs = ##class(HolidayRush.BI.WarehouseKPIs).Definitions()
+    do defs.%Push(##class(HolidayRush.BI.SupplierOnTimeKPI).Definition()), defs.%Push(##class(HolidayRush.BI.HumidityKPI).Definition())
+    set it = defs.%GetIterator()
+    while it.%GetNext(, .d) {
+        if d.watchingThreshold = "" continue
+        do $$$AssertTrue(d.description [ ("Yellow from " _ d.watchingThreshold), d.name _ " description says yellow from " _ d.watchingThreshold)
+        do $$$AssertTrue(d.description [ ("red from " _ d.warningThreshold), d.name _ " description says red from " _ d.warningThreshold)
+    }
+}
+
 }

@@ -8,6 +8,7 @@ Class HolidayRush.BI.HumidityKPI
 
 Parameter KPINAME = "HolidayRushHumidity";
 
+/// Watching from the humidity alert level (Humidity.Rule.OPENABOVE); the dashboard's "humidity" meter repeats both.
 Parameter WATCHING = 70;
 
 Parameter WARNING = 80;
@@ -17,7 +18,7 @@ ClassMethod Definition() As %DynamicObject
     quit {
         "name": (..#KPINAME),
         "label": "Warehouse humidity (current RH %)",
-        "description": "Newest relative humidity reading per warehouse, in %. Yellow from 70 (humidity alert level), red from 80. Hours above 70 % in the last 24 h is the measure HoursAbove70 of cube HolidayRushHumidity.",
+        "description": ("Newest relative humidity reading per warehouse, in %. Yellow from " _ ..#WATCHING _ " (humidity alert level), red from " _ ..#WARNING _ ". Hours above 70 % in the last 24 h is the measure HoursAbove70 of cube HolidayRushHumidity."),
         "type": "DeepSee",
         "baseObject": "Location",
         "status": "Active",

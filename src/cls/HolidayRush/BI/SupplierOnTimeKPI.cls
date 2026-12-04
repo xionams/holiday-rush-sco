@@ -25,7 +25,7 @@ ClassMethod Definition() As %DynamicObject
     quit {
         "name": (..#KPINAME),
         "label": "Supplier on-time delivery (late %)",
-        "description": "Share of decided purchase order lines (delivered, or open and past due) that were late, per supplier. On-time % = 100 - this value. Yellow from 10 (on-time below 90), red from 25 (on-time below 75).",
+        "description": ("Share of decided purchase order lines (delivered, or open and past due) that were late, per supplier. On-time % = 100 - this value. Yellow from " _ ..Watching() _ " (on-time below " _ ##class(HolidayRush.Timeliness).#GREENFROM _ "), red from " _ ..Warning() _ " (on-time below " _ ##class(HolidayRush.Timeliness).#AMBERFROM _ ")."),
         "type": "DeepSee",
         "baseObject": "PurchaseOrderLine",
         "status": "Active",

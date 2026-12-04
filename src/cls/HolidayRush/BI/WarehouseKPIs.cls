@@ -10,6 +10,16 @@ Parameter LATESO = "HolidayRushLateSalesOrders";
 
 Parameter REVENUE = "HolidayRushRevenueByProduct";
 
+/// Expiring % thresholds (watching / warning). The dashboard's "expiring" meter repeats them (Tests.Warehouse checks).
+Parameter EXPIRINGWATCH = 10;
+
+Parameter EXPIRINGWARN = 20;
+
+/// Late sales order % thresholds (watching / warning). The dashboard's "lateSO" meter repeats them.
+Parameter LATESOWATCH = 5;
+
+Parameter LATESOWARN = 15;
+
 /// The three KPI bodies as registered.
 ClassMethod Definitions() As %DynamicArray
 {
@@ -17,9 +27,9 @@ ClassMethod Definitions() As %DynamicArray
         {
             "name": (..#EXPIRING),
             "label": "Stock expiring within 3 weeks (% of quantity)",
-            "description": "Quantity in lots that expire within 21 days (not yet expired) as a percent of quantity on hand, by quantity (the dataset has no inventory value). Yellow from 10, red from 20.",
+            "description": ("Quantity in lots that expire within 21 days (not yet expired) as a percent of quantity on hand, by quantity (the dataset has no inventory value). Yellow from " _ ..#EXPIRINGWATCH _ ", red from " _ ..#EXPIRINGWARN _ "."),
             "type": "DeepSee", "baseObject": "ProductInventory", "status": "Active",
-            "watchingThreshold": 10, "warningThreshold": 20, "issueKpi": false, "defaultIssueSeverity": 2,
+            "watchingThreshold": (..#EXPIRINGWATCH), "warningThreshold": (..#EXPIRINGWARN), "issueKpi": false, "defaultIssueSeverity": 2,
             "deepseeKpiSpec": {
                 "namespace": ($namespace), "cube": "HolidayRushInventory", "kpiMeasure": "ExpiringPct", "valueType": "raw",
                 "kpiDimensions": [
@@ -31,9 +41,9 @@ ClassMethod Definitions() As %DynamicArray
         {
             "name": (..#LATESO),
             "label": "Late sales order lines (%)",
-            "description": "Share of decided sales order lines (shipped, or open and past their promised date) that were late. The count is the cube measure LateLines of HolidayRushSales. Yellow from 5, red from 15.",
+            "description": ("Share of decided sales order lines (shipped, or open and past their promised date) that were late. The count is the cube measure LateLines of HolidayRushSales. Yellow from " _ ..#LATESOWATCH _ ", red from " _ ..#LATESOWARN _ "."),
             "type": "DeepSee", "baseObject": "SalesOrderLine", "status": "Active",
-            "watchingThreshold": 5, "warningThreshold": 15, "issueKpi": false, "defaultIssueSeverity": 2,
+            "watchingThreshold": (..#LATESOWATCH), "warningThreshold": (..#LATESOWARN), "issueKpi": false, "defaultIssueSeverity": 2,
             "deepseeKpiSpec": {
                 "namespace": ($namespace), "cube": "HolidayRushSales", "kpiMeasure": "LatePct", "valueType": "raw",
                 "kpiDimensions": [
