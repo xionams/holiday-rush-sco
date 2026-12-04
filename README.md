@@ -1,0 +1,82 @@
+# Holiday Rush: Sam's Morning on InterSystems Supply Chain Orchestrator
+
+Entry for the InterSystems "Holiday Rush Supply Chain" programming contest, built on the SCO Community image (`2026.1-1.7.3`) and the CrunchCo dataset (snapshot dated 2026-12-11).
+
+## TL;DR
+
+Sam runs the CrunchCo distribution center. This project answers the four contest tasks with SCO's own building blocks (analytics cubes, Business KPIs, a DeepSee dashboard, the interoperability production and SCO Issue Management), and adds one screen, **Sam's Morning** at `/sam/`, that puts the day's actions on a single page: open SCO issues, lots about to expire, the next lot to use per item, supplier on-time rate, late sales orders and warehouse humidity.
+
+![Sam's Morning](docs/screenshots/sam-morning-1366x768.png)
+
+## Install
+
+```bash
+git clone https://github.com/xionams/holiday-rush-sco.git
+cd holiday-rush-sco
+docker compose up -d --build
+```
+
+The image build fetches the CrunchCo dataset from the organizers' template repository (pinned commit) and loads it; nothing else needs to be downloaded or configured. Requirements: Docker with Compose, access to `containers.intersystems.com` (the SCO and Web Gateway images), and internet access (the dataset fetch at build time, Open-Meteo at run time).
+
+First start: a run of `scripts/smoke.sh` on this machine (fresh clone, image build with the base images already pulled and warm Docker layer cache, start, then the whole %UnitTest suite and all API checks) took 8 min 30 s. The portal answers once the containers are healthy; a completely cold build (pulling the base images and fetching the dataset) adds download time. Cold-pull time has not been measured.
+
+Stop and remove with `docker compose down -v`.
+
+## URLs
+
+Host ports are 52773 (web) and 1972 (superserver); override with `HR_WEB_PORT` and `HR_SUPERSERVER_PORT`.
+
+| What | URL |
+|---|---|
+| Sam's Morning | http://localhost:52773/sam/ |
+| API health | http://localhost:52773/api/holidayrush/v1/health |
+| Next-expiring lot, example | http://localhost:52773/api/holidayrush/v1/items/PART002/next-lot?asOf=2026-12-11 |
+| Morning summary (JSON behind the screen) | http://localhost:52773/api/holidayrush/v1/morning |
+| One SCO issue (take the id from `actions[0].link` in `/morning`; the id is assigned at install) | `/api/holidayrush/v1/issues/{issueId}` |
+| SCO Management Portal, namespace `SC` | http://localhost:52773/csp/sys/%25CSP.Portal.Home.zen?$NAMESPACE=SC |
+| Warehouse dashboard | http://localhost:52773/csp/SC/_DeepSee.UserPortal.DashboardViewer.zen?DASHBOARD=HolidayRush/Warehouse.dashboard |
+
+The API and `/sam/` are read-only and need no login. API reference: [docs/openapi.yaml](docs/openapi.yaml).
+
+## Credentials
+
+`superuser` / `SYS` for the portal and the dashboard. The SCO image asks for a new password at the first portal login; this is the image's own behaviour and is awaiting the owner's decision, so the first login may require choosing one.
+
+## How each contest task is met
+
+| # | Task | Classes | SCO technologies |
+|---|---|---|---|
+| 1 | Supplier Performance KPI | `HolidayRush.BI.SupplierCube`, `HolidayRush.BI.SupplierOnTimeKPI`, `HolidayRush.Facts.POLine`, `HolidayRush.Timeliness` | Analytics Cube, Business KPI |
+| 2 | Next-Expiring Lot API | `HolidayRush.API.v1`, `HolidayRush.Lots.Rule`, `HolidayRush.Lots.Service` | SCO inventory data (`SC_Data.ProductInventory`), IRIS REST API |
+| 3 | Humidity Alerts | `HolidayRush.Humidity.PollService`, `HolidayRush.Humidity.OpenMeteo`, `HolidayRush.Humidity.Rule`, `HolidayRush.Humidity.Demo`, `HolidayRush.Issues`, `HolidayRush.BI.HumidityCube`, `HolidayRush.BI.HumidityKPI` | Data Integration (production with a Business Service polling Open-Meteo), Business KPI, SCO Issue Management (`SC_Data.Issue`) |
+| 4 | Warehouse Dashboard | `HolidayRush.BI.InventoryCube`, `HolidayRush.BI.SalesCube`, `HolidayRush.BI.WarehouseKPIs`, dashboard `HolidayRush/Warehouse` (`src/dfi`) | Analytics Cube, Business KPI, Dashboard |
+
+Extras: `HolidayRush.API.Morning` (the summary endpoint), the React screen in `web/`, and `HolidayRush.Data.Access`, the only class that names SCO tables.
+
+## Business definitions
+
+- **Business date:** 2026-12-11 (the dataset snapshot date). Every date-dependent figure takes it by default and accepts `asOf=YYYY-MM-DD`.
+- **Supplier on time:** a purchase-order line is on time if the full ordered quantity was delivered on or before the purchase order's `RequestedDeliveryDate`. A line is received on the latest delivery date among the shipments that carry it. Open lines past their date count as late. Status colours: green at 90% or more, amber 75 to 90, red below 75. See [docs/decisions.md](docs/decisions.md) (D2).
+- **Next-expiring lot:** among lots of the item with quantity above zero, drop expired lots (expiry on or before `asOf`) and lots **within 3 weeks** (expiry <= `asOf` + 21 days); return the earliest remaining expiry, ties by larger quantity, then lot id.
+- **Humidity episode:** two consecutive readings above 70% relative humidity open an episode and raise one SCO issue per warehouse per episode; two readings below 65% close it and resolve the issue. A recorded demo episode is seeded at install so an issue exists from the first minute, even offline.
+- **Warehouse:** one warehouse, `LOC-WARE-001`, Harrisburg PA; humidity is polled for its coordinates on real time, independent of the business date.
+
+More detail: [docs/data-model.md](docs/data-model.md), [docs/decisions.md](docs/decisions.md).
+
+## Tests
+
+```bash
+scripts/test.sh HolidayRush.Tests   # %UnitTest inside the running container
+scripts/smoke.sh                    # fresh clone, separate compose project and ports, always torn down
+cd web && npm ci && npm test        # Sam's Morning unit tests
+```
+
+CI (`.github/workflows/ci.yml`) builds the image, starts it and runs the same three.
+
+## Bonus Table
+
+To be filled when the bonus list is final.
+
+## License
+
+See [LICENSE](LICENSE) and [NOTICE](NOTICE).
