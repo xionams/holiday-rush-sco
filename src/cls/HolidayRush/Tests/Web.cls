@@ -18,6 +18,8 @@ Method TestSamAppServesStaticFilesOnly()
     do $$$AssertEquals($get(a("DispatchClass")), "", "no dispatch class")
     do $$$AssertEquals($get(a("DeepSeeEnabled")), 0, "DeepSee off")
     do $$$AssertEquals($get(a("InbndWebServicesEnabled")), 0, "web services off")
+    do $$$AssertEquals($get(a("CSPZENEnabled")), 0, "CSP/ZEN off")
+    do $$$AssertEquals($get(a("HyperEvent")), 0, "hyperevents off")
 }
 
 /// The image carries the built screen: index.html and the script it loads.

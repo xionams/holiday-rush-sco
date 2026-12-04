@@ -69,6 +69,7 @@ ClassMethod SetupWeb(verbose As %Boolean = 0) As %Status
         set props("UseCookies") = 0
         set props("RedirectEmptyPath") = 1
         set props("CSPZENEnabled") = 0
+        set props("HyperEvent") = 0
         set props("InbndWebServicesEnabled") = 0
         set props("IsNameSpaceDefault") = 0
         set props("DeepSeeEnabled") = 0
