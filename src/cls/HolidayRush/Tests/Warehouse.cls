@@ -3,10 +3,19 @@
 Class HolidayRush.Tests.Warehouse Extends %UnitTest.TestCase
 {
 
-Method %OnBeforeAllTests() As %Status
+Property BeforeAllRan As %Boolean [ InitialExpression = 0 ];
+
+Method OnBeforeAllTests() As %Status
 {
+    set ..BeforeAllRan = 1
     // Builds the facts, both cubes, the KPIs and the dashboard here, so no test depends on the image build.
     quit ##class(HolidayRush.Setup).SetupWarehouse()
+}
+
+/// Guards the hook name: %UnitTest only calls OnBeforeAllTests, so the warehouse setup would never run.
+Method TestBeforeAllTestsRan()
+{
+    do $$$AssertTrue(..BeforeAllRan, "OnBeforeAllTests ran before the tests")
 }
 
 ClassMethod AsOf() As %Date

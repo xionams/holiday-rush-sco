@@ -2,9 +2,18 @@
 Class HolidayRush.Tests.Facts Extends %UnitTest.TestCase
 {
 
-Method %OnBeforeAllTests() As %Status
+Property BeforeAllRan As %Boolean [ InitialExpression = 0 ];
+
+Method OnBeforeAllTests() As %Status
 {
+    set ..BeforeAllRan = 1
     quit ##class(HolidayRush.Facts.Builder).BuildPOLines($zdateh("2026-12-11", 3))
+}
+
+/// Guards the hook name: %UnitTest only calls OnBeforeAllTests, so the fact build would never run.
+Method TestBeforeAllTestsRan()
+{
+    do $$$AssertTrue(..BeforeAllRan, "OnBeforeAllTests ran before the tests")
 }
 
 Method TestRowCountMatchesAccessAndIsIdempotent()
