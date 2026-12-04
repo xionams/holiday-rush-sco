@@ -106,7 +106,7 @@ ClassMethod UseNext(pLots As %DynamicArray, pNames As %DynamicObject, pAsOf As %
 /// Lowest on-time % first; a supplier with no decided line has a null % and comes last.
 ClassMethod Suppliers(pAsOf As %Date) As %DynamicArray
 {
-    set it = ##class(HolidayRush.Data.Access).PurchaseOrderLines().%GetIterator()
+    set it = ##class(HolidayRush.Data.Access).PurchaseOrderLines(pAsOf).%GetIterator()
     while it.%GetNext(, .r) {
         set status = ##class(HolidayRush.Timeliness).ClassifyLine(r.orderedQty, r.receivedQty, r.expectedDate, r.lastReceiptDate, pAsOf).status
         set id = r.supplierId, name(id) = r.supplierName
@@ -143,7 +143,7 @@ ClassMethod Suppliers(pAsOf As %Date) As %DynamicArray
 /// five that are or were latest by the most days.
 ClassMethod LateSales(pAsOf As %Date) As %DynamicObject
 {
-    set it = ##class(HolidayRush.Data.Access).SalesOrderLines().%GetIterator(), counted = 0, late = 0
+    set it = ##class(HolidayRush.Data.Access).SalesOrderLines(pAsOf).%GetIterator(), counted = 0, late = 0
     while it.%GetNext(, .r) {
         set line = ##class(HolidayRush.Timeliness).ClassifyLine(r.qty, r.shippedQty, r.promisedDate, r.shippedDate, pAsOf)
         set status = line.status

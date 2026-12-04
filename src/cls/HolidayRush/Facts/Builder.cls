@@ -9,7 +9,7 @@ ClassMethod BuildPOLines(pAsOf As %Date) As %Status
     try {
         set sc = ##class(HolidayRush.Facts.POLine).%KillExtent()
         if $$$ISERR(sc) quit
-        set rows = ##class(HolidayRush.Data.Access).PurchaseOrderLines(), it = rows.%GetIterator()
+        set rows = ##class(HolidayRush.Data.Access).PurchaseOrderLines(pAsOf), it = rows.%GetIterator()
         while it.%GetNext(.k, .r) {
             set line = ##class(HolidayRush.Timeliness).ClassifyLine(r.orderedQty, r.receivedQty, r.expectedDate, r.lastReceiptDate, pAsOf)
             set status = line.status
@@ -61,7 +61,7 @@ ClassMethod BuildSOLines(pAsOf As %Date) As %Status
     try {
         set sc = ##class(HolidayRush.Facts.SOLine).%KillExtent()
         if $$$ISERR(sc) quit
-        set rows = ##class(HolidayRush.Data.Access).SalesOrderLines(), it = rows.%GetIterator()
+        set rows = ##class(HolidayRush.Data.Access).SalesOrderLines(pAsOf), it = rows.%GetIterator()
         while it.%GetNext(.k, .r) {
             set line = ##class(HolidayRush.Timeliness).ClassifyLine(r.qty, r.shippedQty, r.promisedDate, r.shippedDate, pAsOf)
             set status = line.status

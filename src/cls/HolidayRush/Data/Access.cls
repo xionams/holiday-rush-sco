@@ -27,7 +27,9 @@ ClassMethod AllLots() As %DynamicArray
     quit ..Lots("", 1)
 }
 
-ClassMethod PurchaseOrderLines() As %DynamicArray
+/// pAsOf ($HOROLOG day, optional): only shipments that arrived on or before that day count towards
+/// receivedQty and lastReceiptDate. Default: every arrival.
+ClassMethod PurchaseOrderLines(pAsOf As %Date = "") As %DynamicArray
 {
     set sql = "SELECT l.uid, l.purchaseOrderId, p.supplierId, s.name, l.productId, l.quantity, " _
         "p.requestedDeliveryDate, r.qty, r.lastDate " _
@@ -36,9 +38,9 @@ ClassMethod PurchaseOrderLines() As %DynamicArray
         "LEFT JOIN SC_Data.Supplier s ON s.uid = p.supplierId " _
         "LEFT JOIN (SELECT sl.purchaseOrderLineId lid, SUM(sl.quantityShipped) qty, MAX(sh.actualTimeOfArrival) lastDate " _
         "FROM SC_Data.SupplyShipmentLine sl JOIN SC_Data.SupplyShipment sh ON sh.uid = sl.supplyShipmentId " _
-        "WHERE sh.actualTimeOfArrival IS NOT NULL GROUP BY sl.purchaseOrderLineId) r ON r.lid = l.uid " _
+        "WHERE sh.actualTimeOfArrival IS NOT NULL" _ ..ArrivedBy(pAsOf, .args) _ " GROUP BY sl.purchaseOrderLineId) r ON r.lid = l.uid " _
         "ORDER BY l.purchaseOrderId, l.uid"
-    set rs = ..Query(sql), out = []
+    set rs = ..Query(sql, args...), out = []
     while rs.%Next() {
         do out.%Push({
             "poId": (rs.%GetData(2)), "lineId": (rs.%GetData(1)), "supplierId": (rs.%GetData(3)),
@@ -51,9 +53,10 @@ ClassMethod PurchaseOrderLines() As %DynamicArray
 }
 
 /// promisedDate is the order's committed delivery date, else its requested one.
-/// shippedQty/shippedDate cover only sales shipments that have arrived. lineStatus is the line's own status
+/// shippedQty/shippedDate cover only sales shipments that have arrived, and with pAsOf ($HOROLOG day, optional)
+/// only those that arrived on or before that day. lineStatus is the line's own status
 /// (ACTIVE for all lines in this dataset; a CANCELLED line earns no revenue).
-ClassMethod SalesOrderLines() As %DynamicArray
+ClassMethod SalesOrderLines(pAsOf As %Date = "") As %DynamicArray
 {
     set sql = "SELECT l.uid, l.salesOrderId, o.customerId, l.productId, pr.name, l.quantity, l.""value"", " _
         "COALESCE(o.committedDeliveryDate, o.requestedDeliveryDate), r.qty, r.lastDate, l.status " _
@@ -62,9 +65,9 @@ ClassMethod SalesOrderLines() As %DynamicArray
         "LEFT JOIN SC_Data.Product pr ON pr.uid = l.productId " _
         "LEFT JOIN (SELECT sl.salesOrderLineId lid, SUM(sl.quantityShipped) qty, MAX(sh.actualTimeOfArrival) lastDate " _
         "FROM SC_Data.SalesShipmentLine sl JOIN SC_Data.SalesShipment sh ON sh.uid = sl.salesShipmentId " _
-        "WHERE sh.actualTimeOfArrival IS NOT NULL GROUP BY sl.salesOrderLineId) r ON r.lid = l.uid " _
+        "WHERE sh.actualTimeOfArrival IS NOT NULL" _ ..ArrivedBy(pAsOf, .args) _ " GROUP BY sl.salesOrderLineId) r ON r.lid = l.uid " _
         "ORDER BY l.salesOrderId, l.uid"
-    set rs = ..Query(sql), out = []
+    set rs = ..Query(sql, args...), out = []
     while rs.%Next() {
         do out.%Push({
             "soId": (rs.%GetData(2)), "lineId": (rs.%GetData(1)), "customerId": (rs.%GetData(3)),
@@ -149,6 +152,16 @@ ClassMethod Lots(pWhere As %String, pWithValue As %Boolean = 0, pArgs...) As %Dy
         do out.%Push(row)
     }
     quit out
+}
+
+/// The arrival filter for pAsOf: "" (no filter) when pAsOf is "", else a condition on sh.actualTimeOfArrival
+/// (before the start of the next day) whose one argument is returned in pArgs (pArgs = count, pArgs(1) = value).
+ClassMethod ArrivedBy(pAsOf As %Date, Output pArgs) As %String [ Private ]
+{
+    set pArgs = 0
+    if pAsOf = "" quit ""
+    set pArgs = 1, pArgs(1) = $zdate(pAsOf + 1, 3) _ " 00:00:00"
+    quit " AND sh.actualTimeOfArrival < ?"
 }
 
 /// Runs a SELECT; a SQL error is thrown, never swallowed into an empty list.

@@ -81,6 +81,65 @@ Method TestSalesOrderLines()
     do $$$AssertTrue(dated, "promisedDate always set, shippedDate set when shipped")
 }
 
+/// With a past asOf, only arrivals on or before asOf count: a line delivered after it is open or openLate then.
+Method TestPastAsOfCountsOnlyArrivalsUpToIt()
+{
+    // The sales line whose only arrival is the latest one, and a day before that arrival (%EXACT: GROUP BY would uppercase the uid).
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT TOP 1 %EXACT(l.salesOrderLineId), MAX(s.actualTimeOfArrival) FROM SC_Data.SalesShipmentLine l JOIN SC_Data.SalesShipment s ON s.uid = l.salesShipmentId WHERE s.actualTimeOfArrival IS NOT NULL GROUP BY %EXACT(l.salesOrderLineId) HAVING MIN(s.actualTimeOfArrival) = MAX(s.actualTimeOfArrival) ORDER BY 2 DESC, 1")
+    do $$$AssertTrue(rs.%Next(), "a sales line with one arrival date")
+    set soLine = rs.%GetData(1), asOf = $zdateh($extract(rs.%GetData(2), 1, 10), 3) - 1
+    set all = ..ByLine(##class(HolidayRush.Data.Access).SalesOrderLines(), soLine)
+    set past = ..ByLine(##class(HolidayRush.Data.Access).SalesOrderLines(asOf), soLine)
+    do $$$AssertTrue(all.shippedQty > 0, soLine _ " has shipped by default: " _ all.shippedQty)
+    do $$$AssertEquals(past.shippedQty, 0, soLine _ " has not shipped as of " _ $zdate(asOf, 3))
+    do $$$AssertEquals(past.shippedDate, "", soLine _ " has no shipped date as of " _ $zdate(asOf, 3))
+    set status = ##class(HolidayRush.Timeliness).ClassifyLine(past.qty, past.shippedQty, past.promisedDate, past.shippedDate, asOf).status
+    do $$$AssertTrue((status = "open") || (status = "openLate"), soLine _ " is open or openLate as of " _ $zdate(asOf, 3) _ ": " _ status)
+
+    // The same for a purchase order line.
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT TOP 1 %EXACT(l.purchaseOrderLineId), MAX(s.actualTimeOfArrival) FROM SC_Data.SupplyShipmentLine l JOIN SC_Data.SupplyShipment s ON s.uid = l.supplyShipmentId WHERE s.actualTimeOfArrival IS NOT NULL GROUP BY %EXACT(l.purchaseOrderLineId) HAVING MIN(s.actualTimeOfArrival) = MAX(s.actualTimeOfArrival) ORDER BY 2 DESC, 1")
+    do $$$AssertTrue(rs.%Next(), "a PO line with one arrival date")
+    set poLine = rs.%GetData(1), poAsOf = $zdateh($extract(rs.%GetData(2), 1, 10), 3) - 1
+    set all = ..ByLine(##class(HolidayRush.Data.Access).PurchaseOrderLines(), poLine)
+    set past = ..ByLine(##class(HolidayRush.Data.Access).PurchaseOrderLines(poAsOf), poLine)
+    do $$$AssertTrue(all.receivedQty > 0, poLine _ " is received by default")
+    do $$$AssertEquals(past.receivedQty, 0, poLine _ " is not received as of " _ $zdate(poAsOf, 3))
+    do $$$AssertEquals(past.lastReceiptDate, "", poLine _ " has no receipt date as of " _ $zdate(poAsOf, 3))
+    set status = ##class(HolidayRush.Timeliness).ClassifyLine(past.orderedQty, past.receivedQty, past.expectedDate, past.lastReceiptDate, poAsOf).status
+    do $$$AssertTrue((status = "open") || (status = "openLate"), poLine _ " is open or openLate: " _ status)
+
+    // Totals equal an independent sum over arrivals before the day after asOf; no date is after asOf.
+    set cut = $zdate(asOf + 1, 3) _ " 00:00:00"
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT SUM(l.quantityShipped) FROM SC_Data.SalesShipmentLine l JOIN SC_Data.SalesShipment s ON s.uid = l.salesShipmentId WHERE s.actualTimeOfArrival < ?", cut)
+    do rs.%Next()
+    set it = ##class(HolidayRush.Data.Access).SalesOrderLines(asOf).%GetIterator(), total = 0, after = 0
+    while it.%GetNext(, .v) {
+        set total = total + v.shippedQty
+        if (v.shippedDate '= "") && ($zdateh(v.shippedDate, 3) > asOf) set after = after + 1
+    }
+    do $$$AssertEquals(total, +rs.%GetData(1), "sum of shippedQty as of " _ $zdate(asOf, 3))
+    do $$$AssertEquals(after, 0, "no shippedDate after asOf")
+    do $$$AssertTrue(total < ..SumShipped(##class(HolidayRush.Data.Access).SalesOrderLines()), "fewer units shipped as of the past date")
+
+    // The default (all arrivals) equals asOf = the business date in this dataset.
+    set bd = ##class(HolidayRush.Config).BusinessDate()
+    do $$$AssertEquals(..SumShipped(##class(HolidayRush.Data.Access).SalesOrderLines(bd)), ..SumShipped(##class(HolidayRush.Data.Access).SalesOrderLines()), "business date sees every arrival")
+}
+
+ClassMethod ByLine(pRows As %DynamicArray, pLineId As %String) As %DynamicObject
+{
+    set it = pRows.%GetIterator(), found = ""
+    while it.%GetNext(, .v) { if v.lineId = pLineId set found = v quit }
+    quit found
+}
+
+ClassMethod SumShipped(pRows As %DynamicArray) As %Numeric
+{
+    set it = pRows.%GetIterator(), total = 0
+    while it.%GetNext(, .v) { set total = total + v.shippedQty }
+    quit total
+}
+
 Method TestWarehouses()
 {
     set rows = ##class(HolidayRush.Data.Access).Warehouses()
