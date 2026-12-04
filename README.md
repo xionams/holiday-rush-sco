@@ -16,7 +16,7 @@ cd holiday-rush-sco
 docker compose up -d --build
 ```
 
-The image build fetches the CrunchCo dataset from the organizers' template repository (pinned commit) and loads it; nothing else needs to be downloaded or configured. Requirements: Docker with Compose, access to `containers.intersystems.com` (the SCO and Web Gateway images), and internet access (the dataset fetch at build time, Open-Meteo at run time).
+The image build fetches the CrunchCo dataset from the organizers' template repository (pinned commit) and loads it; nothing else needs to be downloaded or configured. Requirements: Docker with Compose, access to `containers.intersystems.com` (the SCO and Web Gateway images), and internet access at build time (the dataset fetch). At run time the internet is optional: without it the demo works as shipped (the seeded demo humidity episode and its SCO issue are there from the start), and the screen says "Weather source unavailable" until Open-Meteo answers (`scripts/smoke-offline.sh` checks this).
 
 First start: a run of `scripts/smoke.sh` on this machine (fresh clone, image build with the base images already pulled and warm Docker layer cache, start, then the whole %UnitTest suite and all API checks) took 8 min 30 s. The portal answers once the containers are healthy; a completely cold build (pulling the base images and fetching the dataset) adds download time. Cold-pull time has not been measured.
 
@@ -59,6 +59,9 @@ Extras: `HolidayRush.API.Morning` (the summary endpoint), the React screen in `w
 - **Supplier on time:** a purchase-order line is on time if the full ordered quantity was delivered on or before the purchase order's `RequestedDeliveryDate`. A line is received on the latest delivery date among the shipments that carry it. Open lines past their date count as late. Status colours: green at 90% or more, amber 75 to 90, red below 75. See [docs/decisions.md](docs/decisions.md) (D2).
 - **Next-expiring lot:** among lots of the item with quantity above zero, drop expired lots (expiry on or before `asOf`) and lots **within 3 weeks** (expiry <= `asOf` + 21 days); return the earliest remaining expiry, ties by larger quantity, then lot id.
 - **Humidity episode:** two consecutive readings above 70% relative humidity open an episode and raise one SCO issue per warehouse per episode; a single reading below 65% closes it and resolves the issue. A recorded demo episode is seeded at install so an issue exists from the first minute, even offline.
+- **Late sales order line:** a sales order line is late if it was shipped (arrived) after its promised date, or is still not fully shipped and the promised date is before `asOf`. Promised date = the order's committed delivery date, else its requested delivery date. Late % = late lines / decided lines (lines shipped, or open past their date). Only deliveries that arrived on or before `asOf` count.
+- **Expiring %:** quantity in lots with stock that expire within 21 days after `asOf` (not yet expired), as a percent of the quantity of all lots with stock. By quantity: the dataset has no inventory value.
+- **Revenue:** the sum of sales order line amounts (`SalesOrderLine.value`), excluding cancelled lines (none in this dataset).
 - **Warehouse:** one warehouse, `LOC-WARE-001`, Harrisburg PA; humidity is polled for its coordinates on real time, independent of the business date.
 
 More detail: [docs/data-model.md](docs/data-model.md), [docs/decisions.md](docs/decisions.md).
