@@ -1,0 +1,51 @@
+name: CI
+on:
+  push:
+  pull_request:
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      # Same Node as the Dockerfile's web stage (node:24.23.0-alpine).
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Web unit tests
+        working-directory: web
+        run: |
+          npm ci --no-audit --no-fund
+          npm test
+
+      - name: Build and start the stack
+        run: docker compose up -d --build
+
+      - name: Wait for SCO to answer
+        run: |
+          for i in $(seq 1 120); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' 'http://localhost:52773/api/holidayrush/v1/health' || true)
+            [ "$code" = 200 ] && exit 0
+            sleep 5
+          done
+          docker compose ps; docker compose logs --tail 80
+          exit 1
+
+      - name: Unit tests (%UnitTest, HolidayRush.Tests)
+        run: scripts/test.sh HolidayRush.Tests
+
+      - name: API, dashboard and web checks against the running stack
+        run: scripts/smoke.sh --no-clone
+
+      - name: Logs on failure
+        if: failure()
+        run: docker compose logs --tail 200
+
+      - name: Tear down
+        if: always()
+        run: docker compose down -v --remove-orphans

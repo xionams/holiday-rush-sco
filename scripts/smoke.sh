@@ -2,23 +2,34 @@
 # Fresh-clone install check: clones the repo at HEAD (committed state only) into a temp dir, brings it up
 # as a separate compose project on separate host ports, asserts, and always tears it down with `down -v`.
 # Safe to run while the dev stack is up. Later tasks append assertions at the marked place.
+# --no-clone: run the same assertions against an already-running stack in the current repo (used by CI);
+#   nothing is cloned or torn down. Env then: HR_WEB_PORT (52773), HR_PROJECT (unset = default project).
 # Env: SMOKE_SOURCE (default: this repo), SMOKE_WEB_PORT (52873), SMOKE_SS_PORT (1973), SMOKE_TIMEOUT_S (600).
 set -euo pipefail
 
 NS=SC
-SOURCE=${SMOKE_SOURCE:-$(cd "$(dirname "$0")/.." && pwd)}
-export HR_WEB_PORT=${SMOKE_WEB_PORT:-52873}
-export HR_SUPERSERVER_PORT=${SMOKE_SS_PORT:-1973}
-export HR_PROJECT=hrsmoke
+NOCLONE=0
+[ "${1:-}" = "--no-clone" ] && NOCLONE=1
 TIMEOUT=${SMOKE_TIMEOUT_S:-600}
-BASE=http://localhost:$HR_WEB_PORT
-
-WORK=$(mktemp -d)
 FAILS=0
-cleanup() {
-  (cd "$WORK/clone" 2>/dev/null && docker compose -p "$HR_PROJECT" down -v --remove-orphans) >/dev/null 2>&1 || true
-  rm -rf "$WORK"
-}
+if [ "$NOCLONE" = 1 ]; then
+  cd "$(dirname "$0")/.."
+  export HR_WEB_PORT=${HR_WEB_PORT:-52773}
+  DC=(docker compose ${HR_PROJECT:+-p "$HR_PROJECT"})
+  cleanup() { :; }
+else
+  SOURCE=${SMOKE_SOURCE:-$(cd "$(dirname "$0")/.." && pwd)}
+  export HR_WEB_PORT=${SMOKE_WEB_PORT:-52873}
+  export HR_SUPERSERVER_PORT=${SMOKE_SS_PORT:-1973}
+  export HR_PROJECT=hrsmoke
+  DC=(docker compose -p "$HR_PROJECT")
+  WORK=$(mktemp -d)
+  cleanup() {
+    (cd "$WORK/clone" 2>/dev/null && "${DC[@]}" down -v --remove-orphans) >/dev/null 2>&1 || true
+    rm -rf "$WORK"
+  }
+fi
+BASE=http://localhost:$HR_WEB_PORT
 trap cleanup EXIT
 
 check() { # check <description> <command...>
@@ -27,12 +38,13 @@ check() { # check <description> <command...>
 }
 http_200() { [ "$(curl -s -o /dev/null -w '%{http_code}' "$1")" = 200 ]; }
 
-echo "== clone $SOURCE"
-git clone -q "$SOURCE" "$WORK/clone"
-cd "$WORK/clone"
-
-echo "== docker compose -p $HR_PROJECT up -d --build (web $HR_WEB_PORT, superserver $HR_SUPERSERVER_PORT)"
-docker compose -p "$HR_PROJECT" up -d --build
+if [ "$NOCLONE" = 0 ]; then
+  echo "== clone $SOURCE"
+  git clone -q "$SOURCE" "$WORK/clone"
+  cd "$WORK/clone"
+  echo "== docker compose -p $HR_PROJECT up -d --build (web $HR_WEB_PORT, superserver $HR_SUPERSERVER_PORT)"
+  "${DC[@]}" up -d --build
+fi
 
 echo "== waiting for SCO UI (up to ${TIMEOUT}s)"
 SCO_UI="$BASE/csp/sys/%25CSP.Portal.Home.zen?\$NAMESPACE=$NS"
@@ -51,7 +63,7 @@ check "%UnitTest suite passes in the fresh install" scripts/test.sh HolidayRush.
 API=$BASE/api/holidayrush/v1
 BIZ=2026-12-11
 # An item that really has a lot expiring well beyond the window (the first such product in the data).
-ITEM=$(docker compose -p "$HR_PROJECT" exec -T sco iris session IRIS -U "$NS" 2>/dev/null <<'EOS' | tr -d '\r' | sed -n 's/^HR-ITEM://p' | head -1
+ITEM=$("${DC[@]}" exec -T sco iris session IRIS -U "$NS" 2>/dev/null <<'EOS' | tr -d '\r' | sed -n 's/^HR-ITEM://p' | head -1
 set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT TOP 1 productId FROM SC_Data.ProductInventory WHERE quantity > 0 AND expirationDate > '2027-01-15' ORDER BY productId")
 if rs.%Next() { write "HR-ITEM:", rs.%GetData(1), ! }
 halt
@@ -88,7 +100,7 @@ check "no CORS header on responses" bash -c "! curl -s -D - -o /dev/null '$API/h
 
 # --- Task 6: humidity alerts (demo episode, SCO issue, production host) ---
 iris_value() { # iris_value <objectscript expression>: prints the value of the expression
-  docker compose -p "$HR_PROJECT" exec -T sco iris session IRIS -U "$NS" 2>/dev/null <<EOS | tr -d '\r' | sed -n 's/^HR-VAL://p' | head -1
+  "${DC[@]}" exec -T sco iris session IRIS -U "$NS" 2>/dev/null <<EOS | tr -d '\r' | sed -n 's/^HR-VAL://p' | head -1
 write "HR-VAL:", $1, !
 halt
 EOS
@@ -97,8 +109,8 @@ OPEN_DEMO='##class(HolidayRush.Tests.Humidity).Count("SELECT COUNT(*) FROM SC_Da
 check "fresh install: exactly 1 open demo humidity issue (SCO Issue Management)" test "$(iris_value "$OPEN_DEMO")" = 1
 check "fresh install: humidity KPI HolidayRushHumidity registered once" \
   test "$(iris_value '##class(HolidayRush.Tests.Humidity).Count("SELECT COUNT(*) FROM SC_Core_Analytics_KPI.KpiDefinition WHERE name = '"'"'HolidayRushHumidity'"'"'")')" = 1
-echo "== docker compose -p $HR_PROJECT restart"
-docker compose -p "$HR_PROJECT" restart
+echo "== ${DC[*]} restart"
+"${DC[@]}" restart
 for ((i = 0; i < TIMEOUT; i += 5)); do http_200 "$SCO_UI" && break; sleep 5; done
 HOST=0
 for ((i = 0; i < 180; i += 5)); do
