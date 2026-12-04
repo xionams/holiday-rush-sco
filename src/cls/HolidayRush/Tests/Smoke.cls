@@ -30,6 +30,24 @@ Method TestKeyColumnsMapped()
     do $$$AssertEquals(..Count("SC_Data.PurchaseOrder WHERE requestedDeliveryDate IS NULL"), 0, "PurchaseOrder rows without requestedDeliveryDate")
 }
 
+/// A CSV that matches no SC_Data table is an error, not a silent skip, and nothing is loaded.
+Method TestUnmatchedCsvIsAnError()
+{
+    set dir = ##class(%File).NormalizeDirectory(##class(%File).TempFilename("hrcsv"))
+    do $$$AssertTrue(##class(%File).CreateDirectoryChain(dir), "temp dir " _ dir)
+    do $$$AssertTrue(##class(%File).CopyFile(##class(HolidayRush.Setup).#DATASETDIR _ "/suppliers.csv", dir _ "suppliers.csv"), "copy suppliers.csv")
+    set f = ##class(%Stream.FileCharacter).%New()
+    do f.LinkToFile(dir _ "giftWrapOptions.csv")
+    do f.WriteLine("ID,Name"), f.WriteLine("GW-1,Red ribbon")
+    do $$$AssertStatusOK(f.%Save(), "write giftWrapOptions.csv")
+    kill f
+    set sc = ##class(HolidayRush.Dataset).Load(dir, 0)
+    do $$$AssertStatusNotOK(sc, "Load fails on a CSV that matches no table")
+    do $$$AssertTrue($system.Status.GetErrorText(sc) [ "giftWrapOptions.csv", "the error names the file: " _ $system.Status.GetErrorText(sc))
+    do $$$AssertEquals(..Count("SC_Data.Supplier"), 6, "Supplier rows unchanged")
+    do ##class(%File).RemoveDirectoryTree(dir)
+}
+
 ClassMethod Count(table As %String) As %Integer
 {
     set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) FROM " _ table)

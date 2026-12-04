@@ -2,9 +2,10 @@
 /// Same convention as the SCO Workbench sample-data loader: a CSV file is named after its table
 /// (case and separators ignored, plural -> singular), a header is named after its column, and the
 /// primary key column uid is read from an ID (or uid) header. Rows whose uid is already present are
-/// skipped, so a second Load() adds nothing. Nothing is guessed: a file that matches no table, or a
-/// header needs an entry in the Map below (or an identical column name); anything unaccounted for, any row
-/// SCO rejects and any blank/duplicate uid makes Load() return an error: no silent partial dataset.
+/// skipped, so a second Load() adds nothing. Nothing is guessed: a header must have an entry in the Map
+/// below or the same name as a column. A file that matches no table (or more than one), a header that is
+/// accounted for by neither, any row SCO rejects and any blank/duplicate uid make Load() return an error:
+/// no silent partial dataset.
 Class HolidayRush.Dataset
 {
 
@@ -18,13 +19,19 @@ ClassMethod Load(dir As %String, verbose As %Boolean = 1) As %Status
         do ..Tables(.tables)
         set rs = ##class(%ResultSet).%New("%File:FileSet")
         $$$ThrowOnError(rs.Execute(dir, "*.csv", "Name"))
+        set unmatched = ""
         while rs.%Next() {
             set file = rs.Get("Name"), table = ..Resolve(file, .tables)
             if table = "" {
-                if verbose write "HolidayRush.Dataset: ", ##class(%File).GetFilename(file), " matches no ", ..#SCHEMA, " table; not loaded", !
+                set unmatched = unmatched _ $select(unmatched = "": "", 1: ", ") _ ##class(%File).GetFilename(file)
                 continue
             }
             set files(file) = table
+        }
+        // Checked before anything is loaded, so an unexpected file leaves the tables untouched.
+        if unmatched '= "" {
+            set sc = $$$ERROR($$$GeneralError, "HolidayRush.Dataset: no single " _ ..#SCHEMA _ " table matches " _ unmatched _ "; nothing loaded")
+            quit
         }
         do ..Order(.files, .ordered)
         for i = 1:1:ordered {
