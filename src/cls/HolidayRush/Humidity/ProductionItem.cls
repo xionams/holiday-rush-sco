@@ -7,9 +7,9 @@ Parameter PRODUCTION = "SC.Core.BP.SCDefaultProduction";
 
 Parameter ITEMNAME = "HolidayRush Humidity Poll";
 
-/// Adds (if absent) the PollService host, enabled, CallInterval 600. If the production is running it is updated live,
-/// otherwise it picks the item up when it starts.
-ClassMethod Add() As %Status
+/// Adds (if absent) the PollService host, enabled, CallInterval 600. If the production is running and pUpdateLive is 1
+/// it is updated live; otherwise it picks the item up when it next starts (the image build passes 0, so it never polls).
+ClassMethod Add(pUpdateLive As %Boolean = 1) As %Status
 {
     set sc = $$$OK
     try {
@@ -26,7 +26,7 @@ ClassMethod Add() As %Status
             if $$$ISERR(sc) quit
             set sc = prod.%Save()
             if $$$ISERR(sc) quit
-            if ##class(Ens.Director).IsProductionRunning(..#PRODUCTION) set sc = ##class(Ens.Director).UpdateProduction()
+            if pUpdateLive, ##class(Ens.Director).IsProductionRunning(..#PRODUCTION) set sc = ##class(Ens.Director).UpdateProduction()
         }
     } catch ex {
         set sc = ex.AsStatus()

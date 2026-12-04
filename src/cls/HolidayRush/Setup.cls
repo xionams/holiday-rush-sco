@@ -8,14 +8,41 @@ Class HolidayRush.Setup
 Parameter DATASETDIR = "/opt/holidayrush/dataset";
 
 /// verbose=1 prints what the dataset load did (the image build uses it; tests stay quiet).
-ClassMethod Run(verbose As %Boolean = 0) As %Status
+/// build=1 (only iris.script, at image build): the poll host is added to the production without starting it, and
+/// the end of the run removes any live humidity data, so the image ships the demo stream only.
+ClassMethod Run(verbose As %Boolean = 0, build As %Boolean = 0) As %Status
 {
     set sc = ##class(HolidayRush.Dataset).Load(..#DATASETDIR, verbose)
     if $$$ISOK(sc) set sc = ..SetupApi(verbose)
     if $$$ISOK(sc) set sc = ..SetupBI(verbose)
     if $$$ISOK(sc) set sc = ..SetupWarehouse(verbose)
-    if $$$ISOK(sc) set sc = ..SetupHumidity(verbose)
+    if $$$ISOK(sc) set sc = ..SetupHumidity(verbose, build)
     if $$$ISOK(sc) set sc = ..SetupWeb(verbose)
+    if $$$ISOK(sc), build set sc = ..ClearLive(verbose)
+    quit sc
+}
+
+/// Removes every live humidity reading, live episode and live (Open-Meteo) SCO issue, and the source status and
+/// last-poll time, then refreshes the humidity cube. The demo stream is kept. Used at the end of the image build.
+ClassMethod ClearLive(verbose As %Boolean = 0) As %Status
+{
+    set sc = $$$OK
+    try {
+        set del(1) = "DELETE FROM SC_Data.Issue WHERE source = 'open-meteo'"
+        set del(2) = "DELETE FROM HolidayRush_Humidity.Episode WHERE IsDemo = 0"
+        set del(3) = "DELETE FROM HolidayRush_Humidity.Reading WHERE Source = 'live'"
+        for i = 1:1:3 {
+            set sql = del(i)
+            set rs = ##class(%SQL.Statement).%ExecDirect(, sql)
+            if rs.%SQLCODE < 0 set sc = $$$ERROR($$$GeneralError, sql _ ": " _ rs.%Message) quit
+        }
+        if $$$ISERR(sc) quit
+        kill ^HolidayRush.Config("humidity.sourceStatus"), ^HolidayRush.Config("humidity.lastPoll")
+        set sc = ##class(HolidayRush.BI.HumidityKPI).Refresh()
+    } catch ex {
+        set sc = ex.AsStatus()
+    }
+    if verbose, $$$ISOK(sc) write "Humidity: no live readings, episodes or issues left in the image", !
     quit sc
 }
 
@@ -60,13 +87,14 @@ ClassMethod SetupWeb(verbose As %Boolean = 0) As %Status
 
 /// Humidity alerts: the SSL client configuration for Open-Meteo, the humidity cube and KPI, the demo episode, and
 /// the poll host in SCO's production. Idempotent. Does not poll the network (the production does that at runtime).
-ClassMethod SetupHumidity(verbose As %Boolean = 0) As %Status
+/// build=1: the host is added but the running production is not updated, so nothing polls during the image build.
+ClassMethod SetupHumidity(verbose As %Boolean = 0, build As %Boolean = 0) As %Status
 {
     set sc = ..SetupSSL()
     if $$$ISOK(sc) set sc = ##class(HolidayRush.BI.HumidityKPI).Refresh()
     if $$$ISOK(sc) set sc = ##class(HolidayRush.BI.HumidityKPI).Register()
     if $$$ISOK(sc) set sc = ##class(HolidayRush.Humidity.Demo).SeedEpisode()
-    if $$$ISOK(sc) set sc = ##class(HolidayRush.Humidity.ProductionItem).Add()
+    if $$$ISOK(sc) set sc = ##class(HolidayRush.Humidity.ProductionItem).Add('build)
     if verbose, $$$ISOK(sc) write "Humidity: SSL config, cube, KPI, demo episode and production item ready", !
     quit sc
 }

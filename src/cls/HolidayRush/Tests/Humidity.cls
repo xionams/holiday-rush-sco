@@ -233,6 +233,27 @@ Method TestKpi()
     do $$$AssertEquals(rs.%GetData(1), 0.5, "hours above 70")
 }
 
+/// The end of the image build leaves no live data: no live reading, episode or issue, and no source status.
+/// The demo stream stays.
+Method TestClearLiveKeepsOnlyTheDemo()
+{
+    do ..Feed(1, 75), ..Feed(2, 76)
+    do $$$AssertEquals(..Count("SELECT COUNT(*) FROM HolidayRush_Humidity.Episode WHERE IsDemo = 0"), 1, "a live episode to clear")
+    do $$$AssertEquals(..Count("SELECT COUNT(*) FROM SC_Data.Issue WHERE source = 'open-meteo'") > 0, 1, "a live issue to clear")
+    do ##class(HolidayRush.Config).Set("humidity.sourceStatus", "ok")
+    do ##class(HolidayRush.Config).Set("humidity.lastPoll", "2026-12-01 02:00:00")
+    set demoReadings = ..Count("SELECT COUNT(*) FROM HolidayRush_Humidity.Reading WHERE Source = 'demo'")
+    set demoIssues = ..Count("SELECT COUNT(*) FROM SC_Data.Issue WHERE source = 'demo' AND status = 'open'")
+    do $$$AssertStatusOK(##class(HolidayRush.Setup).ClearLive(), "ClearLive")
+    do $$$AssertEquals(..Count("SELECT COUNT(*) FROM HolidayRush_Humidity.Reading WHERE Source = 'live'"), 0, "no live reading")
+    do $$$AssertEquals(..Count("SELECT COUNT(*) FROM HolidayRush_Humidity.Episode WHERE IsDemo = 0"), 0, "no live episode")
+    do $$$AssertEquals(..Count("SELECT COUNT(*) FROM SC_Data.Issue WHERE source = 'open-meteo'"), 0, "no live issue")
+    do $$$AssertEquals(##class(HolidayRush.Config).Get("humidity.sourceStatus"), "", "sourceStatus empty")
+    do $$$AssertEquals(##class(HolidayRush.Config).Get("humidity.lastPoll"), "", "lastPoll empty")
+    do $$$AssertEquals(..Count("SELECT COUNT(*) FROM HolidayRush_Humidity.Reading WHERE Source = 'demo'"), demoReadings, "demo readings kept")
+    do $$$AssertEquals(..Count("SELECT COUNT(*) FROM SC_Data.Issue WHERE source = 'demo' AND status = 'open'"), demoIssues, "demo issue kept")
+}
+
 /// The poll host is in SCO's production, once, enabled, interval 600.
 Method TestProductionItem()
 {
