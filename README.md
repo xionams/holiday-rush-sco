@@ -51,14 +51,14 @@ The API and `/sam/` are read-only and need no login. API reference: [docs/openap
 | 3 | Humidity Alerts | `HolidayRush.Humidity.PollService`, `HolidayRush.Humidity.OpenMeteo`, `HolidayRush.Humidity.Rule`, `HolidayRush.Humidity.Demo`, `HolidayRush.Issues`, `HolidayRush.BI.HumidityCube`, `HolidayRush.BI.HumidityKPI` | Data Integration (production with a Business Service polling Open-Meteo), Business KPI, SCO Issue Management (`SC_Data.Issue`) |
 | 4 | Warehouse Dashboard | `HolidayRush.BI.InventoryCube`, `HolidayRush.BI.SalesCube`, `HolidayRush.BI.WarehouseKPIs`, dashboard `HolidayRush/Warehouse` (`src/dfi`) | Analytics Cube, Business KPI, Dashboard |
 
-Extras: `HolidayRush.API.Morning` (the summary endpoint), the React screen in `web/`, and `HolidayRush.Data.Access`, the only class that names SCO tables.
+Extras: `HolidayRush.API.Morning` (the summary endpoint), the React screen in `web/`, and `HolidayRush.Data.Access`, the data-access layer for SCO inventory and sales tables.
 
 ## Business definitions
 
 - **Business date:** 2026-12-11 (the dataset snapshot date). Every date-dependent figure takes it by default and accepts `asOf=YYYY-MM-DD`.
 - **Supplier on time:** a purchase-order line is on time if the full ordered quantity was delivered on or before the purchase order's `RequestedDeliveryDate`. A line is received on the latest delivery date among the shipments that carry it. Open lines past their date count as late. Status colours: green at 90% or more, amber 75 to 90, red below 75. See [docs/decisions.md](docs/decisions.md) (D2).
 - **Next-expiring lot:** among lots of the item with quantity above zero, drop expired lots (expiry on or before `asOf`) and lots **within 3 weeks** (expiry <= `asOf` + 21 days); return the earliest remaining expiry, ties by larger quantity, then lot id.
-- **Humidity episode:** two consecutive readings above 70% relative humidity open an episode and raise one SCO issue per warehouse per episode; two readings below 65% close it and resolve the issue. A recorded demo episode is seeded at install so an issue exists from the first minute, even offline.
+- **Humidity episode:** two consecutive readings above 70% relative humidity open an episode and raise one SCO issue per warehouse per episode; a single reading below 65% closes it and resolves the issue. A recorded demo episode is seeded at install so an issue exists from the first minute, even offline.
 - **Warehouse:** one warehouse, `LOC-WARE-001`, Harrisburg PA; humidity is polled for its coordinates on real time, independent of the business date.
 
 More detail: [docs/data-model.md](docs/data-model.md), [docs/decisions.md](docs/decisions.md).
