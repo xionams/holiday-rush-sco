@@ -15,6 +15,46 @@ ClassMethod Run(verbose As %Boolean = 0) As %Status
     if $$$ISOK(sc) set sc = ..SetupBI(verbose)
     if $$$ISOK(sc) set sc = ..SetupWarehouse(verbose)
     if $$$ISOK(sc) set sc = ..SetupHumidity(verbose)
+    if $$$ISOK(sc) set sc = ..SetupWeb(verbose)
+    quit sc
+}
+
+/// Sam's Morning: the static web application /sam over the files the Dockerfile's node stage built (WEBDIR).
+/// Idempotent. Unauthenticated, files only: no dispatch class and no MatchRoles, so a request runs as UnknownUser,
+/// which holds no roles; the page calls the REST API on the same origin. IRIS has no default document for a static
+/// app, so the web gateway (webgateway/CSP.conf) redirects /sam/ to /sam/index.html.
+ClassMethod SetupWeb(verbose As %Boolean = 0) As %Status
+{
+    set sc = $$$OK
+    try {
+        set props("NameSpace") = $namespace
+        new $namespace
+        set $namespace = "%SYS"
+        set props("Description") = "Holiday Rush: Sam's Morning screen (static files)"
+        set props("Path") = ..#WEBDIR
+        set props("Enabled") = 1
+        set props("AutheEnabled") = 64
+        set props("MatchRoles") = ""
+        set props("DispatchClass") = ""
+        set props("ServeFiles") = 1
+        set props("ServeFilesTimeout") = 3600
+        set props("Recurse") = 1
+        set props("UseCookies") = 0
+        set props("RedirectEmptyPath") = 1
+        set props("CSPZENEnabled") = 0
+        set props("InbndWebServicesEnabled") = 0
+        set props("IsNameSpaceDefault") = 0
+        set props("DeepSeeEnabled") = 0
+        set props("iKnowEnabled") = 0
+        if ##class(Security.Applications).Exists(..#WEBAPP) {
+            set sc = ##class(Security.Applications).Modify(..#WEBAPP, .props)
+        } else {
+            set sc = ##class(Security.Applications).Create(..#WEBAPP, .props)
+        }
+    } catch ex {
+        set sc = ex.AsStatus()
+    }
+    if verbose, $$$ISOK(sc) write "Web application ", ..#WEBAPP, " (Sam's Morning) ready", !
     quit sc
 }
 
@@ -175,6 +215,11 @@ ClassMethod SetupDashboard() As %Status
 }
 
 Parameter APPNAME = "/api/holidayrush/v1";
+
+/// Sam's Morning: the web application and the directory the Dockerfile copies the built files into.
+Parameter WEBAPP = "/sam";
+
+Parameter WEBDIR = "/opt/holidayrush/web/";
 
 /// The dashboard and the pivots behind it, exported with %DeepSee.UserLibrary.Utils:%ExportContainer.
 Parameter DFIFILE = "/opt/holidayrush/src/dfi/HolidayRush-Warehouse.dashboard.DFI";

@@ -140,5 +140,14 @@ check "morning?asOf=2026-12-15: 200 with businessDate 2026-12-15" \
   test "$(curl -s "$API/morning?asOf=2026-12-15" | jq -r .businessDate 2>/dev/null)" = 2026-12-15
 check "issues/NO-SUCH-ISSUE: 404" test "$(code "$API/issues/NO-SUCH-ISSUE")" = 404
 
+# --- Task 9: Sam's Morning (static web app /sam, built in the image's node stage) ---
+SAM_HTML=$(curl -sL "$BASE/sam/" || true)
+check "/sam/ answers 200 (after the gateway's redirect to index.html)" test "$(curl -sL -o /dev/null -w '%{http_code}' "$BASE/sam/")" = 200
+check "/sam/ is the app's HTML with its root element" bash -c 'grep -q "<div id=\"root\"></div>" <<<"$1"' _ "$SAM_HTML"
+SAM_JS=$(echo "$SAM_HTML" | grep -o 'src="/sam/assets/[^"]*\.js"' | head -1 | sed 's/^src="//; s/"$//')
+check "/sam/ script ($SAM_JS) answers 200" test -n "$SAM_JS" -a "$(code "$BASE$SAM_JS")" = 200
+SAM_CSS=$(echo "$SAM_HTML" | grep -o 'href="/sam/assets/[^"]*\.css"' | head -1 | sed 's/^href="//; s/"$//')
+check "/sam/ stylesheet ($SAM_CSS) answers 200" test -n "$SAM_CSS" -a "$(code "$BASE$SAM_CSS")" = 200
+
 if [ "$FAILS" -ne 0 ]; then echo "SMOKE FAILED ($FAILS)"; exit 1; fi
 echo "SMOKE OK"

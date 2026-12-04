@@ -1,0 +1,285 @@
+{
+  "businessDate": "2026-12-11",
+  "actions": [
+    {
+      "issueId": "HR-HUM-91",
+      "title": "High humidity at CrunchCo Distribution Center",
+      "severity": "high",
+      "createdAt": "2026-12-04T00:05:40Z",
+      "link": "/api/holidayrush/v1/issues/HR-HUM-91",
+      "isDemo": true
+    }
+  ],
+  "atRisk": [
+    {
+      "lotId": "553bfb64-4eef-457f-b389-9452a6f42a8e",
+      "itemId": "PART014",
+      "itemName": "Cranberry Granola Bars (6 ct)",
+      "locationId": "LOC-WARE-001",
+      "quantity": 2190,
+      "expiry": "2026-12-12",
+      "daysToExpiry": 1
+    },
+    {
+      "lotId": "a57fa712-6efe-44ee-8478-ef4e90124053",
+      "itemId": "PART010",
+      "itemName": "Roasted Cinnamon Almonds (8 oz)",
+      "locationId": "LOC-WARE-001",
+      "quantity": 410,
+      "expiry": "2026-12-12",
+      "daysToExpiry": 1
+    },
+    {
+      "lotId": "e551ded5-971f-4a5c-be07-88eefe988740",
+      "itemId": "PART014",
+      "itemName": "Cranberry Granola Bars (6 ct)",
+      "locationId": "LOC-WARE-001",
+      "quantity": 3152,
+      "expiry": "2026-12-14",
+      "daysToExpiry": 3
+    },
+    {
+      "lotId": "d9abe5f0-6cc5-4c2d-afac-3991f6893ea7",
+      "itemId": "PART003",
+      "itemName": "Butter Sugar Cookies (12 ct)",
+      "locationId": "LOC-WARE-001",
+      "quantity": 1690,
+      "expiry": "2026-12-14",
+      "daysToExpiry": 3
+    },
+    {
+      "lotId": "4bea335e-fbc7-4961-906f-ada1b31ca591",
+      "itemId": "PART009",
+      "itemName": "Hot Cocoa Mix (6 pk)",
+      "locationId": "LOC-WARE-001",
+      "quantity": 710,
+      "expiry": "2026-12-14",
+      "daysToExpiry": 3
+    },
+    {
+      "lotId": "04eed56e-0e33-4aa9-bd47-4cc52f112c60",
+      "itemId": "PART011",
+      "itemName": "Honey Roasted Cashews (8 oz)",
+      "locationId": "LOC-WARE-001",
+      "quantity": 240,
+      "expiry": "2026-12-14",
+      "daysToExpiry": 3
+    },
+    {
+      "lotId": "b271d9a8-01cf-4d66-9bd3-0adbbcc15ae0",
+      "itemId": "PART002",
+      "itemName": "Peppermint Bark (8 oz)",
+      "locationId": "LOC-WARE-001",
+      "quantity": 2239,
+      "expiry": "2026-12-15",
+      "daysToExpiry": 4
+    },
+    {
+      "lotId": "0e501ed1-9ac9-4071-8f08-b0a4ff1d3bde",
+      "itemId": "PART016",
+      "itemName": "Gift Basket & Wrap Set",
+      "locationId": "LOC-WARE-001",
+      "quantity": 1190,
+      "expiry": "2026-12-15",
+      "daysToExpiry": 4
+    },
+    {
+      "lotId": "5cc8336b-c63e-4ee7-a835-402494662d5b",
+      "itemId": "PART009",
+      "itemName": "Hot Cocoa Mix (6 pk)",
+      "locationId": "LOC-WARE-001",
+      "quantity": 730,
+      "expiry": "2026-12-15",
+      "daysToExpiry": 4
+    },
+    {
+      "lotId": "0f9327e6-0253-4692-9dc5-ce1d6618a2ff",
+      "itemId": "PART013",
+      "itemName": "Caramel Popcorn Tin",
+      "locationId": "LOC-WARE-001",
+      "quantity": 610,
+      "expiry": "2026-12-15",
+      "daysToExpiry": 4
+    }
+  ],
+  "useNext": [
+    {
+      "itemId": "PART002",
+      "itemName": "Peppermint Bark (8 oz)",
+      "lotId": "1c9129bd-4003-4e36-a232-46e49e7400e1",
+      "expiry": "2027-01-02",
+      "daysToExpiry": 22
+    },
+    {
+      "itemId": "PART010",
+      "itemName": "Roasted Cinnamon Almonds (8 oz)",
+      "lotId": "6742eed0-28ce-41d8-9e13-4f691b079fe2",
+      "expiry": "2027-01-03",
+      "daysToExpiry": 23
+    },
+    {
+      "itemId": "PART004",
+      "itemName": "Gingerbread Cookies (10 ct)",
+      "lotId": "7c6c1fec-05e8-4c04-864c-c1be8d6d942e",
+      "expiry": "2027-01-04",
+      "daysToExpiry": 24
+    },
+    {
+      "itemId": "PART012",
+      "itemName": "Mixed Holiday Nuts (16 oz)",
+      "lotId": "8cd72e81-7c4b-453c-bb15-e2a4f21740c0",
+      "expiry": "2027-01-05",
+      "daysToExpiry": 25
+    },
+    {
+      "itemId": "PART011",
+      "itemName": "Honey Roasted Cashews (8 oz)",
+      "lotId": "d7fe2bac-d18e-4feb-a9cf-f26c2849e6ab",
+      "expiry": "2027-01-06",
+      "daysToExpiry": 26
+    },
+    {
+      "itemId": "PART005",
+      "itemName": "Gingerbread House Kit",
+      "lotId": "efc9a110-86dc-4a39-a477-10e2a92ae18d",
+      "expiry": "2027-01-09",
+      "daysToExpiry": 29
+    },
+    {
+      "itemId": "PART006",
+      "itemName": "Shortbread Tin",
+      "lotId": "4a296906-5ded-4741-a11e-22ee9936ac39",
+      "expiry": "2027-01-10",
+      "daysToExpiry": 30
+    },
+    {
+      "itemId": "PART003",
+      "itemName": "Butter Sugar Cookies (12 ct)",
+      "lotId": "111f92ef-a269-4ef6-8e60-475015b0d418",
+      "expiry": "2027-01-11",
+      "daysToExpiry": 31
+    },
+    {
+      "itemId": "PART007",
+      "itemName": "Milk Chocolate Truffles (12 ct)",
+      "lotId": "0ffff886-2f11-440c-838c-7936e1f4c0b0",
+      "expiry": "2027-01-11",
+      "daysToExpiry": 31
+    },
+    {
+      "itemId": "PART008",
+      "itemName": "Dark Chocolate Santas",
+      "lotId": "992db0b1-e51d-49d3-8538-01541d1e12ad",
+      "expiry": "2027-01-11",
+      "daysToExpiry": 31
+    }
+  ],
+  "suppliers": [
+    {
+      "supplierId": "SUP-0005",
+      "name": "Prairie Crunch Snacks",
+      "onTimePct": 60.2,
+      "status": "red",
+      "overduePoLines": 4
+    },
+    {
+      "supplierId": "SUP-0002",
+      "name": "Golden Oven Bakery",
+      "onTimePct": 62.4,
+      "status": "red",
+      "overduePoLines": 8
+    },
+    {
+      "supplierId": "SUP-0003",
+      "name": "Cocoa Ridge Chocolatiers",
+      "onTimePct": 86.6,
+      "status": "amber",
+      "overduePoLines": 15
+    },
+    {
+      "supplierId": "SUP-0004",
+      "name": "Harvest Hollow Nut Co.",
+      "onTimePct": 90,
+      "status": "green",
+      "overduePoLines": 11
+    },
+    {
+      "supplierId": "SUP-0001",
+      "name": "North Pole Confections",
+      "onTimePct": 92.8,
+      "status": "green",
+      "overduePoLines": 6
+    },
+    {
+      "supplierId": "SUP-0006",
+      "name": "Ribbon & Box Packaging",
+      "onTimePct": 97.2,
+      "status": "green",
+      "overduePoLines": 3
+    }
+  ],
+  "lateSales": {
+    "count": 1785,
+    "pct": 29.8,
+    "oldest": [
+      {
+        "soId": "2db04920-4f01-43ab-82b1-afed4040afe0",
+        "productName": "Gingerbread House Kit Basket",
+        "promisedDate": "2026-12-03",
+        "daysLate": 8
+      },
+      {
+        "soId": "2db04920-4f01-43ab-82b1-afed4040afe0",
+        "productName": "Peppermint Lovers Basket",
+        "promisedDate": "2026-12-03",
+        "daysLate": 8
+      },
+      {
+        "soId": "2db04920-4f01-43ab-82b1-afed4040afe0",
+        "productName": "Classic Holiday Cookie Basket",
+        "promisedDate": "2026-12-03",
+        "daysLate": 8
+      },
+      {
+        "soId": "537c45a3-b52d-47c1-bc94-d705d942a6ee",
+        "productName": "Classic Holiday Cookie Basket",
+        "promisedDate": "2026-12-03",
+        "daysLate": 8
+      },
+      {
+        "soId": "537c45a3-b52d-47c1-bc94-d705d942a6ee",
+        "productName": "Nutcracker Nut Sampler",
+        "promisedDate": "2026-12-03",
+        "daysLate": 8
+      }
+    ]
+  },
+  "humidity": {
+    "sourceStatus": "ok",
+    "warehouses": [
+      {
+        "warehouseId": "LOC-WARE-001",
+        "name": "CrunchCo Distribution Center",
+        "rh": 59,
+        "readAt": "2026-12-04T00:00:00Z",
+        "source": "live",
+        "threshold": 70,
+        "trend24h": [
+          {
+            "at": "2026-12-03T23:45:00Z",
+            "rh": 59
+          },
+          {
+            "at": "2026-12-04T00:00:00Z",
+            "rh": 59
+          }
+        ],
+        "openEpisode": false
+      }
+    ]
+  },
+  "links": {
+    "dashboard": "/csp/SC/_DeepSee.UserPortal.DashboardViewer.zen?DASHBOARD=HolidayRush/Warehouse.dashboard",
+    "issues": null
+  }
+}

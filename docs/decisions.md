@@ -60,3 +60,13 @@ The planned thresholds already give a green/amber/red mix, so no tuning is neede
 - SCO ships no page for one issue or for the issue list (checked the web applications and the SC csp folder): `actions[].link` is the API's own `GET /issues/{uid}` and `links.issues` is null.
 - The role gained SELECT only on `SC_Data.Issue`, `HolidayRush_Humidity.Reading` and `HolidayRush_Humidity.Episode`.
 - Humidity per warehouse is the live stream when it has a reading, else the demo stream (`source` says which); `openEpisode` is the episode of that same stream.
+
+## D10. Sam's Morning screen (2026-12-04)
+
+- React 18 + Vite 8 + TypeScript, plain CSS in one file, system fonts, no UI library and no network call except the same-origin `/morning`. Bundle: about 155 kB JS (50 kB gzip, mostly React) and 8 kB CSS.
+- Built in the Dockerfile's `node:24.23.0-alpine` stage (`npm ci && npm test && npm run build`). Node 24 rather than 22 because jsdom 31 needs Node ≥ 22.22.2; only `dist` reaches the IRIS image, copied after the install step so a UI change does not rerun it.
+- `/sam` is a static-file web application: unauthenticated, no dispatch class, no MatchRoles (UnknownUser holds no roles). IRIS has no default document for such an app, so `webgateway/CSP.conf` redirects `/sam` and `/sam/` to `/sam/index.html` (302; the gateway has mod_alias but no mod_rewrite).
+- IRIS serves `.html` as ISO-8859-1, so `index.html` and the CSS are kept ASCII (`&middot;`, CSS shapes); the JS is a module script, which browsers always read as UTF-8.
+- "Also on the list" under the SCO issues: up to four follow-ups read off the same payload (lots to sell within 3 days, humidity over threshold, the two red suppliers with the most overdue PO lines, the oldest late order), each linking to its section. They are not SCO issues and are labelled apart.
+- At-risk urgency labels: 1–3 days red, 4–7 amber, later neutral. The action link opens the API's issue JSON (SCO has no issue page, D9).
+- Screenshots come from `scripts/screenshots.sh` (Playwright image, `--network host`). The DeepSee dashboard was not captured: superuser's first login asks for a password change, which was not done.

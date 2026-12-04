@@ -1,0 +1,6 @@
+# The node build stage installs its own dependencies and builds dist itself.
+web/node_modules/
+web/dist/
+.git/
+.superpowers/
+docs/

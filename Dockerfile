@@ -7,7 +7,15 @@ RUN apk add --no-cache git \
  && git fetch -q --depth 1 "$TEMPLATE_REPO" "$TEMPLATE_COMMIT" \
  && git checkout -q FETCH_HEAD
 
-# Stage 2: SCO Community Edition + our code + dataset, installed at build time.
+# Stage 2: build Sam's Morning (React + Vite) and run its tests. Judges need no Node: only dist leaves this stage.
+FROM node:24.23.0-alpine AS web
+WORKDIR /web
+COPY web/package.json web/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY web/ ./
+RUN npm test && npm run build
+
+# Stage 3: SCO Community Edition + our code + dataset, installed at build time.
 FROM containers.intersystems.com/intersystems/supplychainorchestrator-community:2026.1-1.7.3
 USER root
 COPY --from=dataset --chown=irisowner:irisowner /tpl/dataset /opt/holidayrush/dataset
@@ -19,3 +27,5 @@ RUN iris start IRIS \
  && grep -q '^INSTALL-OK$' /tmp/install.log \
  && iris stop IRIS quietly \
  && rm /tmp/install.log
+# After the install so a UI-only change does not rerun it. Setup.SetupWeb() serves this directory as /sam.
+COPY --from=web --chown=irisowner:irisowner /web/dist /opt/holidayrush/web
