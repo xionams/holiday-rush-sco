@@ -22,6 +22,28 @@ Method TestSamAppServesStaticFilesOnly()
     do $$$AssertEquals($get(a("HyperEvent")), 0, "hyperevents off")
 }
 
+/// SCO's CSP application serves the dashboard viewer: DeepSee must be on there, or the viewer URL is Forbidden.
+/// SetupDeepSee changes that flag only.
+Method TestDashboardAppHasDeepSeeEnabled()
+{
+    set name = ##class(HolidayRush.Setup).#CSPAPP
+    do $$$AssertEquals(name, "/csp/sc", "app name")
+    do $$$AssertStatusOK(..App(name, .before), "Get " _ name)
+    do $$$AssertStatusOK(##class(HolidayRush.Setup).SetupDeepSee(), "SetupDeepSee()")
+    do $$$AssertStatusOK(##class(HolidayRush.Setup).SetupDeepSee(), "SetupDeepSee() again")
+    do $$$AssertStatusOK(..App(name, .a), "Get " _ name)
+    do $$$AssertEquals($get(a("DeepSeeEnabled")), 1, "DeepSee on")
+    set p = ""
+    for {
+        set p = $order(a(p))
+        quit:p=""
+        if p = "DeepSeeEnabled" continue
+        if $get(before(p)) '= a(p) do $$$AssertFailure(p _ " changed: " _ $get(before(p)) _ " -> " _ a(p))
+    }
+    do $$$AssertEquals($get(a("AutheEnabled")), $get(before("AutheEnabled")), "authentication unchanged")
+    do $$$AssertEquals($get(a("MatchRoles")), $get(before("MatchRoles")), "roles unchanged")
+}
+
 /// The image carries the built screen: index.html and the script it loads.
 Method TestBuiltFilesArePresent()
 {

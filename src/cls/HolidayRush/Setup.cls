@@ -16,6 +16,7 @@ ClassMethod Run(verbose As %Boolean = 0, build As %Boolean = 0) As %Status
     if $$$ISOK(sc) set sc = ..SetupApi(verbose)
     if $$$ISOK(sc) set sc = ..SetupBI(verbose)
     if $$$ISOK(sc) set sc = ..SetupWarehouse(verbose)
+    if $$$ISOK(sc) set sc = ..SetupDeepSee(verbose)
     if $$$ISOK(sc) set sc = ..SetupHumidity(verbose, build)
     if $$$ISOK(sc) set sc = ..SetupWeb(verbose)
     if $$$ISOK(sc), build set sc = ..ClearLive(verbose)
@@ -230,6 +231,28 @@ ClassMethod SetupWarehouse(verbose As %Boolean = 0) As %Status
     quit sc
 }
 
+/// Turns on DeepSee (BI) for SCO's own CSP application of the namespace (CSPAPP), so the dashboard viewer URL
+/// opens instead of answering Forbidden. Only DeepSeeEnabled is set; every other setting of the application
+/// (authentication, roles, paths) stays as SCO installed it. Idempotent.
+ClassMethod SetupDeepSee(verbose As %Boolean = 0) As %Status
+{
+    set sc = $$$OK
+    try {
+        new $namespace
+        set $namespace = "%SYS"
+        if '##class(Security.Applications).Exists(..#CSPAPP) {
+            set sc = $$$ERROR($$$GeneralError, "CSP application " _ ..#CSPAPP _ " not found")
+            quit
+        }
+        set props("DeepSeeEnabled") = 1
+        set sc = ##class(Security.Applications).Modify(..#CSPAPP, .props)
+    } catch ex {
+        set sc = ex.AsStatus()
+    }
+    if verbose, $$$ISOK(sc) write "DeepSee enabled on ", ..#CSPAPP, " (dashboard viewer)", !
+    quit sc
+}
+
 /// Imports the dashboard and the pivots behind it (src/dfi/*.DFI) into the SC namespace's BI user library.
 /// Importing replaces an item of the same name, so running it again leaves one dashboard.
 ClassMethod SetupDashboard() As %Status
@@ -260,6 +283,9 @@ Parameter WEBDIR = "/opt/holidayrush/web/";
 Parameter DFIFILE = "/opt/holidayrush/src/dfi/HolidayRush-Warehouse.dashboard.DFI";
 
 Parameter DASHBOARD = "HolidayRush/Warehouse.dashboard";
+
+/// SCO's CSP application for the SC namespace, which serves the dashboard viewer (_DeepSee.UserPortal.*.zen).
+Parameter CSPAPP = "/csp/sc";
 
 Parameter ROLE = "HolidayRushReader";
 
