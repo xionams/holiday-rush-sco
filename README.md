@@ -38,6 +38,10 @@ Host ports are 52773 (web) and 1972 (superserver); override with `HR_WEB_PORT` a
 
 The API and `/sam/` are read-only and need no login. API reference: [docs/openapi.yaml](docs/openapi.yaml).
 
+The warehouse dashboard after logging in:
+
+![Warehouse dashboard](docs/screenshots/warehouse-dashboard.png)
+
 ## Credentials
 
 `superuser` / `SYS` for the portal and the dashboard. The image asks for a new superuser password at the first portal login.
