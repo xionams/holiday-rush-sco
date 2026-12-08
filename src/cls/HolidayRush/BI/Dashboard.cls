@@ -12,7 +12,7 @@ Parameter DASHBOARD = "HolidayRush/Warehouse.dashboard";
 
 /// Computes, in this process, the query of every pivot the dashboard uses (only those on cube pCube if given),
 /// after dropping the cube's cached results (a cancelled result would otherwise be kept). A dashboard that is not
-/// imported yet is not an error: there is nothing to warm.
+/// imported yet, or a cube with no facts yet, is not an error: there is nothing to warm.
 ClassMethod Warm(pCube As %String = "") As %Status
 {
     set sc = $$$OK
@@ -28,6 +28,9 @@ ClassMethod Warm(pCube As %String = "") As %Status
             if (pCube '= "") && ($zconvert(pivot.cubeName, "U") '= $zconvert(pCube, "U")) continue
             set mdx = $select(+pivot.manualMode: pivot.userMDX, 1: pivot.mdx)
             if mdx = "" continue
+            // A cube with no facts yet (at image build the humidity cube is built after the dashboard is imported)
+            // has nothing to show; HumidityKPI.Refresh warms it once it is built.
+            if +##class(%DeepSee.Utils).%GetCubeFactCount(pivot.cubeName) = 0 continue
             set cube = $zconvert(pivot.cubeName, "U")
             if '$data(cleared(cube)) {
                 set cleared(cube) = ""
