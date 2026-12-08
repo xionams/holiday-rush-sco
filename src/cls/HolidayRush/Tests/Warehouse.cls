@@ -190,16 +190,20 @@ Method TestDashboardAndPivots()
 }
 
 /// The dashboard file's meter thresholds are copies of the class constants; this keeps them in step.
-/// worstSupplier keeps its inverted band (lower 90, upper 75: higher is better); see docs/data-model.md.
+/// A speedometer colours below thresholdLower with lowRangeColor and above thresholdUpper with highRangeColor.
+/// Higher is worse for expiring, late SO and humidity (green low, red high); worstSupplier is on-time %, higher is
+/// better, so its band is AMBERFROM..GREENFROM with red low and green high.
 Method TestDashboardMeterThresholdsMatchTheConstants()
 {
     do $$$AssertStatusOK(##class(HolidayRush.Setup).SetupDashboard(), "SetupDashboard (imports the DFI file)")
     set w = "HolidayRush.BI.WarehouseKPIs", t = "HolidayRush.Timeliness", h = "HolidayRush.BI.HumidityKPI"
-    set expect("expiring") = $parameter(w, "EXPIRINGWATCH") _ "/" _ $parameter(w, "EXPIRINGWARN")
-    set expect("lateSO") = $parameter(w, "LATESOWATCH") _ "/" _ $parameter(w, "LATESOWARN")
-    set expect("worstSupplier") = $parameter(t, "GREENFROM") _ "/" _ $parameter(t, "AMBERFROM")
-    set expect("humidity") = $parameter(h, "WATCHING") _ "/" _ $parameter(h, "WARNING")
+    set green = ..#GREEN, red = ..#RED
+    set expect("expiring") = $listbuild($parameter(w, "EXPIRINGWATCH"), $parameter(w, "EXPIRINGWARN"), green, red)
+    set expect("lateSO") = $listbuild($parameter(w, "LATESOWATCH"), $parameter(w, "LATESOWARN"), green, red)
+    set expect("worstSupplier") = $listbuild($parameter(t, "AMBERFROM"), $parameter(t, "GREENFROM"), red, green)
+    set expect("humidity") = $listbuild($parameter(h, "WATCHING"), $parameter(h, "WARNING"), green, red)
     do $$$AssertEquals($parameter(h, "WATCHING"), ##class(HolidayRush.Humidity.Rule).#OPENABOVE, "humidity KPI watching = alert level")
+    do $$$AssertTrue($parameter(t, "AMBERFROM") < $parameter(t, "GREENFROM"), "on-time band: amber starts below green")
     set dash = ##class(%DeepSee.Dashboard.Definition).%OpenId(..LibraryId("HolidayRush/Warehouse.dashboard"))
     do $$$AssertTrue($isobject(dash), "dashboard opens")
     if '$isobject(dash) quit
@@ -208,7 +212,10 @@ Method TestDashboardMeterThresholdsMatchTheConstants()
         if wd.type '= "meter" continue
         set dp = wd.dataProperties.GetAt(1), seen(wd.name) = ""
         do $$$AssertTrue($data(expect(wd.name)), "meter " _ wd.name _ " is known")
-        do $$$AssertEquals(dp.thresholdLower _ "/" _ dp.thresholdUpper, $get(expect(wd.name)), "meter " _ wd.name _ " thresholds")
+        set e = $get(expect(wd.name))
+        do $$$AssertEquals(dp.thresholdLower _ "/" _ dp.thresholdUpper, $listget(e, 1) _ "/" _ $listget(e, 2), "meter " _ wd.name _ " thresholds")
+        do $$$AssertTrue(+dp.thresholdLower < +dp.thresholdUpper, "meter " _ wd.name _ ": lower threshold below upper")
+        do $$$AssertEquals(wd.properties.GetAt("lowRangeColor") _ "/" _ wd.properties.GetAt("highRangeColor"), $listget(e, 3) _ "/" _ $listget(e, 4), "meter " _ wd.name _ " low/high colours")
     }
     for name = "expiring", "lateSO", "worstSupplier", "humidity" { do $$$AssertTrue($data(seen(name)), "meter " _ name _ " present") }
     // The KPI descriptions state the thresholds they are registered with.
@@ -219,6 +226,74 @@ Method TestDashboardMeterThresholdsMatchTheConstants()
         if d.watchingThreshold = "" continue
         do $$$AssertTrue(d.description [ ("Yellow from " _ d.watchingThreshold), d.name _ " description says yellow from " _ d.watchingThreshold)
         do $$$AssertTrue(d.description [ ("red from " _ d.warningThreshold), d.name _ " description says red from " _ d.warningThreshold)
+    }
+}
+
+/// Meter band colours in the dashboard file.
+Parameter GREEN = "#2E9E44";
+
+Parameter RED = "#D9381E";
+
+/// Every widget renders in the viewer: its type is a widget class, its subtype is one that class offers, and its data
+/// source exists and returns data. The viewer builds "%DeepSee.Component.Widget." _ type, so a chart is type "pivot"
+/// with a chart subtype (type "barChart" was a CLASS DOES NOT EXIST). A saved pivot in manual mode runs its userMDX,
+/// so that must be its query. A meter reads the pivot column whose caption is its dataValue.
+Method TestDashboardWidgetsResolve()
+{
+    do $$$AssertStatusOK(##class(HolidayRush.Setup).SetupDashboard(), "SetupDashboard")
+    set dash = ##class(%DeepSee.Dashboard.Definition).%OpenId(..LibraryId("HolidayRush/Warehouse.dashboard"))
+    do $$$AssertTrue($isobject(dash), "dashboard opens")
+    if '$isobject(dash) quit
+    for i = 1:1:dash.widgets.Count() {
+        set wd = dash.widgets.GetAt(i), n = "widget " _ wd.name
+        set cls = "%DeepSee.Component.Widget." _ wd.type
+        do $$$AssertTrue(##class(%Dictionary.CompiledClass).%ExistsId(cls), n _ ": type " _ wd.type _ " is the class " _ cls)
+        if '##class(%Dictionary.CompiledClass).%ExistsId(cls) continue
+        if wd.subtype '= "" {
+            kill info, subtypes
+            do $classmethod(cls, "%GetCatalogInfo", .info, .subtypes)
+            set found = 0, k = ""
+            for { set k = $order(subtypes(k)) quit:k=""  if $listget(subtypes(k), 1) = wd.subtype set found = 1 }
+            do $$$AssertTrue(found, n _ ": subtype " _ wd.subtype _ " is offered by " _ cls)
+            if wd.type = "meter" {
+                // as meter.%SubTypeToClass (an instance method) maps it
+                set mcls = "%ZEN.SVGComponent." _ wd.subtype
+                do $$$AssertTrue(##class(%Dictionary.CompiledClass).%ExistsId(mcls), n _ ": meter class " _ mcls _ " exists")
+            }
+        }
+        set ds = wd.dataSource, ext = $piece(ds, ".", $length(ds, "."))
+        if ext = "kpi" {
+            do $$$AssertTrue(##class(%DeepSee.Utils).%GetKPIClass($piece(ds, ".", 1, $length(ds, ".") - 1)) '= "", n _ ": KPI " _ ds _ " exists")
+            continue
+        }
+        do $$$AssertEquals(ext, "pivot", n _ ": data source " _ ds _ " is a saved pivot or a KPI")
+        if ext '= "pivot" continue
+        do $$$AssertTrue(##class(%DeepSee.UserLibrary.Utils).%FolderItemExists(ds), n _ ": pivot " _ ds _ " exists")
+        set pivot = ##class(%DeepSee.Dashboard.Pivot).%OpenId(..LibraryId(ds))
+        if '$isobject(pivot) continue
+        set mdx = $select(+pivot.manualMode: pivot.userMDX, 1: pivot.mdx)
+        do $$$AssertTrue(mdx '= "", n _ ": the query the viewer runs is not empty (manualMode " _ pivot.manualMode _ ")")
+        set rs = ##class(%DeepSee.ResultSet).%New()
+        set sc = rs.%PrepareMDX(mdx)
+        if $$$ISOK(sc) set sc = rs.%Execute()
+        do $$$AssertStatusOK(sc, n _ ": query runs")
+        if $$$ISERR(sc) continue
+        do $$$AssertTrue(rs.%GetRowCount() >= 1, n _ ": query returns rows")
+        do $$$AssertTrue(rs.%GetOrdinalValue(1, 1) '= "", n _ ": first cell has a value: " _ rs.%GetOrdinalValue(1, 1))
+        if wd.type = "meter" {
+            set caption = "", cols = rs.%GetColumnCount()
+            for c = 1:1:cols {
+                kill names
+                do rs.%GetOrdinalLabel(.names, 1, c)
+                set caption(c) = $get(names(1))
+            }
+            for m = 1:1:wd.dataProperties.Count() {
+                set dv = wd.dataProperties.GetAt(m).dataValue, col = 0
+                for c = 1:1:cols { if caption(c) = dv set col = c }
+                do $$$AssertTrue(col > 0, n _ ": meter value """ _ dv _ """ is a column of " _ ds)
+                if col do $$$AssertTrue($isvalidnum(rs.%GetOrdinalValue(1, col)), n _ ": meter value is a number: " _ rs.%GetOrdinalValue(1, col))
+            }
+        }
     }
 }
 
