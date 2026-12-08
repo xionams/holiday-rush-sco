@@ -1,18 +1,25 @@
 name: CI
 on:
+  # Pushes to the long-lived branches, plus pull requests; a feature-branch push runs once, through its PR.
   push:
-    branches: ["**"]
+    branches: [main, develop]
   pull_request:
+
+# A newer run for the same branch or PR cancels the one in progress.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build-and-test:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
+      # v7 of both actions runs on Node 24 (v4 ran on Node 20, which GitHub deprecates).
       # Same Node as the Dockerfile's web stage (node:24.23.0-alpine).
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
