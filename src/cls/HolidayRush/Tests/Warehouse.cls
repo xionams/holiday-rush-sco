@@ -300,6 +300,7 @@ ClassMethod RenderInViewer(pPivot As %String, pClearCache As %Boolean, Output pS
         set pCells = $length(html, "id=""cell_") - 1
     } catch ex {
         use io
+        close file
         set sc = ex.AsStatus()
     }
     do ##class(%File).Delete(file)
