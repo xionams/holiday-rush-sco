@@ -64,8 +64,9 @@ write "HR-VAL:", $1, !
 halt
 EOS
 }
-sql_count() { # sql_count <SELECT COUNT(*) ...>: prints the count (single quotes in the SQL are fine)
-  iris_value "##class(HolidayRush.Tests.Humidity).Count(\"$1\")"
+sql_count() { # sql_count <SELECT COUNT(*) ...>: prints the count; the SQL goes into an ObjectScript string literal
+  local q=${1//\"/\"\"}   # double every " (ObjectScript escaping); single quotes need nothing
+  iris_value "##class(HolidayRush.Tests.Humidity).Count(\"$q\")"
 }
 OPEN_DEMO="SELECT COUNT(*) FROM SC_Data.Issue WHERE source = 'demo' AND status = 'open' AND impactedObjectType = 'Location'"
 check "fresh install: exactly 1 open demo humidity issue (SCO Issue Management)" test "$(sql_count "$OPEN_DEMO")" = 1
