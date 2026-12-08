@@ -4,6 +4,9 @@ Class HolidayRush.Tests.Humidity Extends %UnitTest.TestCase
 
 Parameter WH = "HR-TEST-WH";
 
+/// A second test warehouse, for ClearLive with a warehouse.
+Parameter WH2 = "HR-TEST-WH2";
+
 Method OnBeforeOneTest(testname As %String) As %Status
 {
     kill ^||hrSaved
@@ -21,14 +24,15 @@ Method OnAfterOneTest(testname As %String) As %Status
     quit $$$OK
 }
 
-/// Removes the test warehouse's readings, episodes and issues (the demo episode is left alone).
+/// Removes the test warehouses' readings, episodes and issues (the demo episode is left alone).
 ClassMethod Clean()
 {
-    set wh = ..#WH
-    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT IssueId FROM HolidayRush_Humidity.Episode WHERE WarehouseId = ?", wh)
-    while rs.%Next() { do ##class(%SQL.Statement).%ExecDirect(, "DELETE FROM SC_Data.Issue WHERE uid = ?", rs.%GetData(1)) }
-    do ##class(%SQL.Statement).%ExecDirect(, "DELETE FROM HolidayRush_Humidity.Episode WHERE WarehouseId = ?", wh)
-    do ##class(%SQL.Statement).%ExecDirect(, "DELETE FROM HolidayRush_Humidity.Reading WHERE WarehouseId = ?", wh)
+    for wh = ..#WH, ..#WH2 {
+        set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT IssueId FROM HolidayRush_Humidity.Episode WHERE WarehouseId = ?", wh)
+        while rs.%Next() { do ##class(%SQL.Statement).%ExecDirect(, "DELETE FROM SC_Data.Issue WHERE uid = ?", rs.%GetData(1)) }
+        do ##class(%SQL.Statement).%ExecDirect(, "DELETE FROM HolidayRush_Humidity.Episode WHERE WarehouseId = ?", wh)
+        do ##class(%SQL.Statement).%ExecDirect(, "DELETE FROM HolidayRush_Humidity.Reading WHERE WarehouseId = ?", wh)
+    }
 }
 
 ClassMethod At(pHour As %Integer) As %TimeStamp
@@ -235,23 +239,44 @@ Method TestKpi()
 
 /// The end of the image build leaves no live data: no live reading, episode or issue, and no source status.
 /// The demo stream stays.
-Method TestClearLiveKeepsOnlyTheDemo()
+/// ClearLive with a warehouse removes that warehouse's live readings, episodes and Open-Meteo issues and nothing else:
+/// the second test warehouse, every other warehouse (LOC-WARE-001 included), the demo stream and the source status stay.
+/// It never runs unscoped here, so the test suite leaves the instance's live data alone.
+Method TestClearLiveForOneWarehouse()
 {
     do ..Feed(1, 75), ..Feed(2, 76)
-    do $$$AssertEquals(..Count("SELECT COUNT(*) FROM HolidayRush_Humidity.Episode WHERE IsDemo = 0"), 1, "a live episode to clear")
-    do $$$AssertEquals(..Count("SELECT COUNT(*) FROM SC_Data.Issue WHERE source = 'open-meteo'") > 0, 1, "a live issue to clear")
+    do ##class(HolidayRush.Humidity.Rule).Evaluate(..#WH2, 75, ..At(1), 0), ##class(HolidayRush.Humidity.Rule).Evaluate(..#WH2, 77, ..At(2), 0)
+    for wh = ..#WH, ..#WH2 {
+        do $$$AssertEquals(..Count("SELECT COUNT(*) FROM HolidayRush_Humidity.Episode WHERE IsDemo = 0 AND WarehouseId = ?", wh), 1, wh _ ": a live episode")
+        do $$$AssertEquals(..Count("SELECT COUNT(*) FROM SC_Data.Issue WHERE source = 'open-meteo' AND impactedObjectId = ?", wh), 1, wh _ ": a live issue")
+        do $$$AssertEquals(..Count("SELECT COUNT(*) FROM HolidayRush_Humidity.Reading WHERE Source = 'live' AND WarehouseId = ?", wh), 2, wh _ ": two live readings")
+    }
     do ##class(HolidayRush.Config).Set("humidity.sourceStatus", "ok")
     do ##class(HolidayRush.Config).Set("humidity.lastPoll", "2026-12-01 02:00:00")
+    set others = ..OtherLive()
     set demoReadings = ..Count("SELECT COUNT(*) FROM HolidayRush_Humidity.Reading WHERE Source = 'demo'")
     set demoIssues = ..Count("SELECT COUNT(*) FROM SC_Data.Issue WHERE source = 'demo' AND status = 'open'")
-    do $$$AssertStatusOK(##class(HolidayRush.Setup).ClearLive(), "ClearLive")
-    do $$$AssertEquals(..Count("SELECT COUNT(*) FROM HolidayRush_Humidity.Reading WHERE Source = 'live'"), 0, "no live reading")
-    do $$$AssertEquals(..Count("SELECT COUNT(*) FROM HolidayRush_Humidity.Episode WHERE IsDemo = 0"), 0, "no live episode")
-    do $$$AssertEquals(..Count("SELECT COUNT(*) FROM SC_Data.Issue WHERE source = 'open-meteo'"), 0, "no live issue")
-    do $$$AssertEquals(##class(HolidayRush.Config).Get("humidity.sourceStatus"), "", "sourceStatus empty")
-    do $$$AssertEquals(##class(HolidayRush.Config).Get("humidity.lastPoll"), "", "lastPoll empty")
+    do $$$AssertStatusOK(##class(HolidayRush.Setup).ClearLive(0, ..#WH), "ClearLive for " _ ..#WH)
+    do $$$AssertEquals(..Count("SELECT COUNT(*) FROM HolidayRush_Humidity.Reading WHERE WarehouseId = ?", ..#WH), 0, "no reading left for " _ ..#WH)
+    do $$$AssertEquals(..Count("SELECT COUNT(*) FROM HolidayRush_Humidity.Episode WHERE WarehouseId = ?", ..#WH), 0, "no episode left for " _ ..#WH)
+    do $$$AssertEquals(..Count("SELECT COUNT(*) FROM SC_Data.Issue WHERE impactedObjectId = ?", ..#WH), 0, "no issue left for " _ ..#WH)
+    do $$$AssertEquals(..Count("SELECT COUNT(*) FROM HolidayRush_Humidity.Reading WHERE WarehouseId = ?", ..#WH2), 2, ..#WH2 _ " readings kept")
+    do $$$AssertEquals(..Count("SELECT COUNT(*) FROM HolidayRush_Humidity.Episode WHERE WarehouseId = ?", ..#WH2), 1, ..#WH2 _ " episode kept")
+    do $$$AssertEquals(..Count("SELECT COUNT(*) FROM SC_Data.Issue WHERE impactedObjectId = ?", ..#WH2), 1, ..#WH2 _ " issue kept")
+    do $$$AssertEquals(..OtherLive(), others, "live data of every other warehouse unchanged: " _ others)
+    do $$$AssertEquals(##class(HolidayRush.Config).Get("humidity.sourceStatus"), "ok", "sourceStatus kept")
+    do $$$AssertEquals(##class(HolidayRush.Config).Get("humidity.lastPoll"), "2026-12-01 02:00:00", "lastPoll kept")
     do $$$AssertEquals(..Count("SELECT COUNT(*) FROM HolidayRush_Humidity.Reading WHERE Source = 'demo'"), demoReadings, "demo readings kept")
     do $$$AssertEquals(..Count("SELECT COUNT(*) FROM SC_Data.Issue WHERE source = 'demo' AND status = 'open'"), demoIssues, "demo issue kept")
+}
+
+/// Live readings, live episodes and Open-Meteo issues outside the two test warehouses, as "readings/episodes/issues".
+ClassMethod OtherLive() As %String
+{
+    set r = ..Count("SELECT COUNT(*) FROM HolidayRush_Humidity.Reading WHERE Source = 'live' AND WarehouseId NOT IN (?, ?)", ..#WH, ..#WH2)
+    set e = ..Count("SELECT COUNT(*) FROM HolidayRush_Humidity.Episode WHERE IsDemo = 0 AND WarehouseId NOT IN (?, ?)", ..#WH, ..#WH2)
+    set i = ..Count("SELECT COUNT(*) FROM SC_Data.Issue WHERE source = 'open-meteo' AND impactedObjectId NOT IN (?, ?)", ..#WH, ..#WH2)
+    quit r _ "/" _ e _ "/" _ i
 }
 
 /// The poll host is in SCO's production, once, enabled, interval 600.

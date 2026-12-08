@@ -24,20 +24,26 @@ ClassMethod Run(verbose As %Boolean = 0, build As %Boolean = 0) As %Status
 
 /// Removes every live humidity reading, live episode and live (Open-Meteo) SCO issue, and the source status and
 /// last-poll time, then refreshes the humidity cube. The demo stream is kept. Used at the end of the image build.
-ClassMethod ClearLive(verbose As %Boolean = 0) As %Status
+/// pWarehouse limits it to one warehouse id (readings, episodes and issues of that warehouse only); the source status
+/// and last-poll time, which are not per warehouse, are then left alone. The tests use it with their own warehouse.
+ClassMethod ClearLive(verbose As %Boolean = 0, pWarehouse As %String = "") As %Status
 {
     set sc = $$$OK
     try {
-        set del(1) = "DELETE FROM SC_Data.Issue WHERE source = 'open-meteo'"
-        set del(2) = "DELETE FROM HolidayRush_Humidity.Episode WHERE IsDemo = 0"
-        set del(3) = "DELETE FROM HolidayRush_Humidity.Reading WHERE Source = 'live'"
+        set del(1) = "DELETE FROM SC_Data.Issue WHERE source = 'open-meteo'" _ $select(pWarehouse = "": "", 1: " AND impactedObjectId = ?")
+        set del(2) = "DELETE FROM HolidayRush_Humidity.Episode WHERE IsDemo = 0" _ $select(pWarehouse = "": "", 1: " AND WarehouseId = ?")
+        set del(3) = "DELETE FROM HolidayRush_Humidity.Reading WHERE Source = 'live'" _ $select(pWarehouse = "": "", 1: " AND WarehouseId = ?")
         for i = 1:1:3 {
             set sql = del(i)
-            set rs = ##class(%SQL.Statement).%ExecDirect(, sql)
+            if pWarehouse = "" {
+                set rs = ##class(%SQL.Statement).%ExecDirect(, sql)
+            } else {
+                set rs = ##class(%SQL.Statement).%ExecDirect(, sql, pWarehouse)
+            }
             if rs.%SQLCODE < 0 set sc = $$$ERROR($$$GeneralError, sql _ ": " _ rs.%Message) quit
         }
         if $$$ISERR(sc) quit
-        kill ^HolidayRush.Config("humidity.sourceStatus"), ^HolidayRush.Config("humidity.lastPoll")
+        if pWarehouse = "" kill ^HolidayRush.Config("humidity.sourceStatus"), ^HolidayRush.Config("humidity.lastPoll")
         set sc = ##class(HolidayRush.BI.HumidityKPI).Refresh()
     } catch ex {
         set sc = ex.AsStatus()
