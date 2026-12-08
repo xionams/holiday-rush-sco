@@ -69,14 +69,12 @@ ClassMethod Exists() As %Boolean
     quit rs.%GetData(1) > 0
 }
 
-/// Recomputes the reading flags, rebuilds the (small) cube and recomputes the dashboard query on it.
+/// Recomputes the reading flags and rebuilds the (small) cube.
 /// Called after every poll and after seeding.
 ClassMethod Refresh() As %Status
 {
     set sc = ##class(HolidayRush.Humidity.Reading).Refresh()
     if $$$ISOK(sc) set sc = ##class(%DeepSee.Utils).%BuildCube(##class(HolidayRush.BI.HumidityCube).#CUBENAME, 0, 0)
-    // The dashboard's humidity meter reads this cube; recompute its query into the cache (see BI.Dashboard).
-    if $$$ISOK(sc) set sc = ##class(HolidayRush.BI.Dashboard).Warm(##class(HolidayRush.BI.HumidityCube).#CUBENAME)
     quit sc
 }
 

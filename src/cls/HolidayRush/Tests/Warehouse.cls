@@ -229,38 +229,81 @@ Method TestDashboardMeterThresholdsMatchTheConstants()
     }
 }
 
-/// The viewer runs a query that is not cached in the background (%ExecuteAsynch), and in this container those
-/// background queries are cancelled ("Query cancelled"), so every widget stays empty. Setup therefore computes the
-/// dashboard's queries in-process after each cube build; the viewer then finds each one complete in the result cache.
-/// This checks, for every pivot of the dashboard, that its query is complete in the cache with no error, after
-/// SetupWarehouse (inventory, sales, dashboard), SetupBI (supplier cube) and HumidityKPI.Refresh (humidity cube).
-Method TestDashboardQueriesAreCachedAfterEachBuild()
+/// Every pivot of the dashboard shows data when the viewer's own component renders it, with no warm-up: after each
+/// cube build (SetupWarehouse, SetupBI, HumidityKPI.Refresh) and from an empty result cache. The viewer's
+/// pivotTable runs a query it does not find in the cache in the background (%ExecuteAsynch) and the browser polls
+/// it; any error while it draws (a pageSize of 0 is a <DIVIDE> in %DrawTable) makes %DrawHTML cancel that query
+/// (%CancelQuery), so the widget shows "Query cancelled (5)" and the BI agent log an <EXTERNAL INTERRUPT>.
+Method TestDashboardPivotsRenderInTheViewer()
 {
     do $$$AssertStatusOK(##class(HolidayRush.Setup).SetupWarehouse(), "SetupWarehouse")
-    do ..AssertDashboardCached("after SetupWarehouse")
+    do ..AssertDashboardRenders("after SetupWarehouse", 0)
     do $$$AssertStatusOK(##class(HolidayRush.Setup).SetupBI(), "SetupBI")
-    do ..AssertDashboardCached("after SetupBI")
+    do ..AssertDashboardRenders("after SetupBI", 0)
     do $$$AssertStatusOK(##class(HolidayRush.BI.HumidityKPI).Refresh(), "HumidityKPI.Refresh")
-    do ..AssertDashboardCached("after HumidityKPI.Refresh")
+    do ..AssertDashboardRenders("after HumidityKPI.Refresh", 0)
+    do ..AssertDashboardRenders("from an empty result cache", 1)
 }
 
-Method AssertDashboardCached(pWhen As %String)
+Method AssertDashboardRenders(pWhen As %String, pClearCache As %Boolean)
 {
     set dash = ##class(%DeepSee.Dashboard.Definition).%OpenId(..LibraryId("HolidayRush/Warehouse.dashboard"))
     do $$$AssertTrue($isobject(dash), "dashboard opens")
     if '$isobject(dash) quit
     for i = 1:1:dash.widgets.Count() {
-        set wd = dash.widgets.GetAt(i), ds = wd.dataSource
-        set pivot = ##class(%DeepSee.Dashboard.Pivot).%OpenId(..LibraryId(ds))
-        if '$isobject(pivot) do $$$AssertFailure(ds _ " missing") continue
-        set rs = ##class(%DeepSee.ResultSet).%New()
-        set sc = rs.%PrepareMDX($select(+pivot.manualMode: pivot.userMDX, 1: pivot.mdx))
-        do $$$AssertStatusOK(sc, ds _ " prepares")
-        set cube = $zconvert(pivot.cubeName, "U"), key = rs.%GetQueryKey()
-        set status = $get(^DeepSee.Cache.Results(cube, key, "status")), err = $get(^DeepSee.Cache.Results(cube, key, "error"))
-        do $$$AssertEquals(status, 100, pWhen _ ": " _ ds _ " is complete in the result cache (" _ key _ ")")
-        do $$$AssertTrue(err = "", pWhen _ ": " _ ds _ " has no cached error" _ $select(err = "": "", 1: ": " _ $system.Status.GetErrorText(err)))
+        set ds = dash.widgets.GetAt(i).dataSource
+        if $piece(ds, ".", $length(ds, ".")) '= "pivot" continue
+        set n = pWhen _ ": " _ ds
+        set sc = ..RenderInViewer(ds, pClearCache, .status, .error, .cells)
+        do $$$AssertStatusOK(sc, n _ " renders")
+        if $$$ISERR(sc) continue
+        do $$$AssertEquals(status, 100, n _ " query completes")
+        do $$$AssertEquals(error, "", n _ " shows no error: " _ error)
+        do $$$AssertTrue(cells > 0, n _ " shows data cells: " _ cells)
     }
+}
+
+/// Draws saved pivot pPivot with %DeepSee.Component.pivotTable as the dashboard viewer does, and draws it again
+/// every 0.1 s (as the browser polls) until its query is complete, for at most 20 s.
+/// Returns the query status, the error the widget shows ("" if none) and the number of data cells drawn.
+ClassMethod RenderInViewer(pPivot As %String, pClearCache As %Boolean, Output pStatus As %Integer, Output pError As %String, Output pCells As %Integer) As %Status
+{
+    set (pStatus, pCells) = 0, pError = ""
+    set sc = $$$OK, io = $io, file = ##class(%File).TempFilename("html")
+    try {
+        set pivot = ##class(%DeepSee.UserLibrary.Utils).%OpenFolderItem(pPivot, .sc)
+        if $$$ISERR(sc) quit
+        if pClearCache set sc = ##class(%DeepSee.Query.Engine).%ClearCache(pivot.cubeName, 1) if $$$ISERR(sc) quit
+        new %page
+        set %page = ##class(%ZEN.Component.page).%New()
+        set table = ##class(%DeepSee.Component.pivotTable).%New()
+        do %page.%AddChild(table)
+        set sc = pivot.%CopyToComponent(table)
+        if $$$ISERR(sc) quit
+        for poll = 1:1:200 {
+            open file:("WNS"):5
+            use file
+            do table.%DrawHTML()
+            use io
+            close file
+            set pStatus = table.queryStatus
+            quit:pStatus>=100
+            hang 0.1
+        }
+        set html = ""
+        open file:("RS"):5
+        use file
+        try { for { read line  set html = html _ line } } catch {}
+        use io
+        close file
+        if html [ "class=""pivotError""" set pError = $piece($piece($piece(html, "class=""pivotError""", 2), ">", 2), "<")
+        set pCells = $length(html, "id=""cell_") - 1
+    } catch ex {
+        use io
+        set sc = ex.AsStatus()
+    }
+    do ##class(%File).Delete(file)
+    quit sc
 }
 
 /// Meter band colours in the dashboard file.
