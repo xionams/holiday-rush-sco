@@ -211,6 +211,7 @@ ClassMethod SetupBI(verbose As %Boolean = 0) As %Status
 {
     set sc = ##class(HolidayRush.Facts.Builder).BuildPOLines(##class(HolidayRush.Config).BusinessDate())
     if $$$ISOK(sc) set sc = ##class(%DeepSee.Utils).%BuildCube(##class(HolidayRush.BI.SupplierCube).#CUBENAME, 0, 0)
+    if $$$ISOK(sc) set sc = ##class(HolidayRush.BI.Dashboard).Warm(##class(HolidayRush.BI.SupplierCube).#CUBENAME)
     if $$$ISOK(sc) set sc = ##class(HolidayRush.BI.SupplierOnTimeKPI).Register()
     if verbose, $$$ISOK(sc) write "Supplier on-time facts, cube and KPI ready", !
     quit sc
@@ -253,7 +254,8 @@ ClassMethod SetupDeepSee(verbose As %Boolean = 0) As %Status
     quit sc
 }
 
-/// Imports the dashboard and the pivots behind it (src/dfi/*.DFI) into the SC namespace's BI user library.
+/// Imports the dashboard and the pivots behind it (src/dfi/*.DFI) into the SC namespace's BI user library, then
+/// computes their queries into the result cache (BI.Dashboard:Warm).
 /// Importing replaces an item of the same name, so running it again leaves one dashboard.
 ClassMethod SetupDashboard() As %Status
 {
@@ -265,7 +267,10 @@ ClassMethod SetupDashboard() As %Status
         do rs.%Next()
         if rs.%GetData(1) '= 1 {
             set sc = $$$ERROR($$$GeneralError, "dashboard " _ ..#DASHBOARD _ " was not imported from " _ ..#DFIFILE)
+            quit
         }
+        // The viewer only shows results it finds computed in the cache (see BI.Dashboard).
+        set sc = ##class(HolidayRush.BI.Dashboard).Warm()
     } catch ex {
         set sc = ex.AsStatus()
     }

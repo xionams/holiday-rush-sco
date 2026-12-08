@@ -229,6 +229,40 @@ Method TestDashboardMeterThresholdsMatchTheConstants()
     }
 }
 
+/// The viewer runs a query that is not cached in the background (%ExecuteAsynch), and in this container those
+/// background queries are cancelled ("Query cancelled"), so every widget stays empty. Setup therefore computes the
+/// dashboard's queries in-process after each cube build; the viewer then finds each one complete in the result cache.
+/// This checks, for every pivot of the dashboard, that its query is complete in the cache with no error, after
+/// SetupWarehouse (inventory, sales, dashboard), SetupBI (supplier cube) and HumidityKPI.Refresh (humidity cube).
+Method TestDashboardQueriesAreCachedAfterEachBuild()
+{
+    do $$$AssertStatusOK(##class(HolidayRush.Setup).SetupWarehouse(), "SetupWarehouse")
+    do ..AssertDashboardCached("after SetupWarehouse")
+    do $$$AssertStatusOK(##class(HolidayRush.Setup).SetupBI(), "SetupBI")
+    do ..AssertDashboardCached("after SetupBI")
+    do $$$AssertStatusOK(##class(HolidayRush.BI.HumidityKPI).Refresh(), "HumidityKPI.Refresh")
+    do ..AssertDashboardCached("after HumidityKPI.Refresh")
+}
+
+Method AssertDashboardCached(pWhen As %String)
+{
+    set dash = ##class(%DeepSee.Dashboard.Definition).%OpenId(..LibraryId("HolidayRush/Warehouse.dashboard"))
+    do $$$AssertTrue($isobject(dash), "dashboard opens")
+    if '$isobject(dash) quit
+    for i = 1:1:dash.widgets.Count() {
+        set wd = dash.widgets.GetAt(i), ds = wd.dataSource
+        set pivot = ##class(%DeepSee.Dashboard.Pivot).%OpenId(..LibraryId(ds))
+        if '$isobject(pivot) do $$$AssertFailure(ds _ " missing") continue
+        set rs = ##class(%DeepSee.ResultSet).%New()
+        set sc = rs.%PrepareMDX($select(+pivot.manualMode: pivot.userMDX, 1: pivot.mdx))
+        do $$$AssertStatusOK(sc, ds _ " prepares")
+        set cube = $zconvert(pivot.cubeName, "U"), key = rs.%GetQueryKey()
+        set status = $get(^DeepSee.Cache.Results(cube, key, "status")), err = $get(^DeepSee.Cache.Results(cube, key, "error"))
+        do $$$AssertEquals(status, 100, pWhen _ ": " _ ds _ " is complete in the result cache (" _ key _ ")")
+        do $$$AssertTrue(err = "", pWhen _ ": " _ ds _ " has no cached error" _ $select(err = "": "", 1: ": " _ $system.Status.GetErrorText(err)))
+    }
+}
+
 /// Meter band colours in the dashboard file.
 Parameter GREEN = "#2E9E44";
 
@@ -271,6 +305,7 @@ Method TestDashboardWidgetsResolve()
         do $$$AssertTrue(##class(%DeepSee.UserLibrary.Utils).%FolderItemExists(ds), n _ ": pivot " _ ds _ " exists")
         set pivot = ##class(%DeepSee.Dashboard.Pivot).%OpenId(..LibraryId(ds))
         if '$isobject(pivot) continue
+        do $$$AssertTrue(pivot.pageSize > 0, n _ ": pivot pageSize is positive (0 is a <DIVIDE> in pivotTable %DrawTable): " _ pivot.pageSize)
         set mdx = $select(+pivot.manualMode: pivot.userMDX, 1: pivot.mdx)
         do $$$AssertTrue(mdx '= "", n _ ": the query the viewer runs is not empty (manualMode " _ pivot.manualMode _ ")")
         set rs = ##class(%DeepSee.ResultSet).%New()
