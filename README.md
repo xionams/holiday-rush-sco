@@ -92,7 +92,7 @@ Extras: `HolidayRush.API.Morning` (the summary endpoint), the React screen in `w
 
 ## Our own dataset
 
-`data/humid-week.csv` (committed; the CrunchCo CSVs are not) is a week of hourly relative humidity at the warehouse's coordinates, 2025-12-01 08:00 to 2025-12-08 07:00 UTC (168 rows), from the Open-Meteo Historical Weather API (CC BY 4.0, see NOTICE). Columns: `time` (UTC hour) and `relative_humidity_2m` (%). CrunchCo has no humidity data, and a live poll only starts with the container, so without it the humidity task shows nothing on a fresh or offline install.
+`data/humid-week.csv` (committed; the CrunchCo CSVs are not) is a week of hourly relative humidity at the warehouse's coordinates, 2025-12-01 08:00 to 2025-12-08 07:00 UTC (168 rows), curated by us from Open-Meteo for this scenario: we chose the week and the variable from the Open-Meteo Historical Weather API (CC BY 4.0, see NOTICE) and left the values as returned. Columns: `time` (UTC hour) and `relative_humidity_2m` (%). CrunchCo has no humidity data, and a live poll only starts with the container, so without it the humidity task shows nothing on a fresh or offline install.
 
 At image build `HolidayRush.Humidity.Demo:SeedEpisode` checks every row (Embedded Python, below; any bad row fails the build, like the CrunchCo load) and replays the week through the alert rule as the `demo` stream, ending 1 hour ago: four episodes open and close (four resolved SCO issues) and a fifth is still open (the open demo issue on Sam's screen). It touches only the humidity tables and humidity issues; the supplier, expiring-stock and late-order figures are unchanged. Details: [docs/data-model.md](docs/data-model.md#our-own-dataset-datahumid-weekcsv-the-demo-humidity-stream).
 

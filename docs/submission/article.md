@@ -18,9 +18,11 @@ The judges' question is "Would Sam use this on a Monday morning in December?". S
 
 **The production.** I did not create a new production. A Business Service, `HolidayRush.Humidity.PollService`, is added to `SC.Core.BP.SCDefaultProduction` and polls Open-Meteo every 600 seconds for the warehouse coordinates from the `Location` table.
 
-[PLANNED: Embedded Python. One paragraph on which task it does, once it is in the repo.]
-[PLANNED: own dataset. One paragraph on what it adds to the CrunchCo data and how it loads.]
-[PLANNED: IPM. The install command and what it installs.]
+**Embedded Python.** Two methods are `[ Language = python ]` and use only the standard library, so they work offline. `HolidayRush.Humidity.Trend:Fit` fits a least-squares line through the last three hours of humidity readings and returns the rate and, when humidity is rising toward 70% (or falling toward 65% with an episode open), the hours until it crosses. `/morning` returns it per warehouse and Sam's screen prints "Trend (3 h): falling 2.1%/h, below 65% in about 7.1 h". `HolidayRush.Humidity.Demo:ParseWeek` reads our own dataset with the `csv` module at install and raises an error naming the file and line for any bad row; the image build then fails.
+
+**Our own dataset.** CrunchCo has no humidity data, and a live poll starts only with the container. `data/humid-week.csv` is a week of hourly relative humidity at the warehouse coordinates (2025-12-01 to 2025-12-08, 168 rows), curated by us from the Open-Meteo Historical Weather API (CC BY 4.0). At install it is replayed through the same alert rule as live readings, ending one hour ago: four episodes open and close, with their SCO issues raised and resolved, and a fifth is still open. So the humidity task has history and an open issue from the first minute, even offline. It touches no CrunchCo figure.
+
+**IPM.** `module.xml` installs the same thing into the `SC` namespace of an SCO instance. The Activate phase calls `HolidayRush.Setup:InstallModule`, which runs the same setup as the Docker build. From a checkout: `zpm "load /path/to/holiday-rush-sco"` (with the CrunchCo CSVs in `dataset/`). From a package: `zpm "holiday-rush-sco package"`, then `zpm "install holiday-rush-sco -DDataset=/path"` from a repository; a package has no built screen, so `/sam` is skipped there. The SCO Community image does not ship IPM, so it has to be installed first.
 
 ## Lesson 1: a KPI threshold has no direction, so choose the measure to fit
 

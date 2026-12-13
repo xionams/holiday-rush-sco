@@ -9,8 +9,8 @@ The bonus asks for three things. The script shows all three:
 
 Keep sentences short. Read slowly. If a shot runs long, cut a sentence, not the click.
 
-Planned features (another task is adding them now): Embedded Python, our own dataset, an IPM package.
-They are marked **[PLANNED]** below. Update or delete those lines before recording.
+The bonus features are built and in shot 11a: the Embedded Python humidity forecast, our own dataset (a real
+humid week at the warehouse) and the IPM package.
 
 ---
 
@@ -25,7 +25,8 @@ Do these in order, about 30 minutes before you record.
    docker compose up -d --build
    docker compose ps          # wait until both containers say "healthy"
    ```
-   The demo humidity issue now exists with id `HR-HUM-1`.
+   The demo humidity issue now exists. On a fresh build it is `HR-HUM-5`: the humid week replayed at install
+   opens and closes four episodes first (`HR-HUM-1` to `HR-HUM-4`, closed), and the fifth is still open.
 2. **Password.** The rebuild resets the login to `superuser` / `SYS`. Open
    http://localhost:52773/csp/sys/%25CSP.Portal.Home.zen?$NAMESPACE=SC, log in, and set your new password.
    Do this **before** recording, so no password is on screen.
@@ -63,10 +64,10 @@ Do these in order, about 30 minutes before you record.
 | 6 | 1:55-2:20 | Right column "Use next". Then Tab 2, the next-lot API JSON. Point at `lot.expiry` and `excluded.within3Weeks: 3`. Back to Tab 1. | "On the right: the next lot to pick for each item. The rule skips expired lots and lots that expire within three weeks. The same rule is a REST API. For item PART002 it skips three lots and returns the lot that expires on January 2." |
 | 7 | 2:20-2:45 | "Suppliers at risk" card. Point at Prairie Crunch Snacks and Golden Oven Bakery (red), then Harvest Hollow (90.0%, green). | "Suppliers. On time means the full quantity arrived by the requested date. Green is 90% or more. Two suppliers are red: Prairie Crunch and Golden Oven. About 60% on time. Sam will call them this morning." |
 | 8 | 2:45-3:05 | "Late sales orders" card. Point at the big number, then the "Oldest" list. | "Late sales orders. Lines shipped late, or still open after the promised date. The oldest open ones are at the top. These are the customers Sam must update." |
-| 9 | 3:05-3:45 | "Humidity now" card. Then the terminal. Paste command A (below). Output: `close`. Back to Tab 1, press F5: the issue is gone from "Today's actions". Terminal: paste command B. Tab 1, F5: a new humidity issue is back. | "Humidity. An interoperability production polls Open-Meteo every ten minutes. Two readings above 70% open an episode and raise one SCO issue. One reading below 65% closes it. Let me send a dry reading: 60%. The rule closes the issue in SCO. Refresh. Sam's list is empty. Now I replay the humid morning. Two high readings, and a new issue opens." |
+| 9 | 3:05-3:45 | "Humidity now" card. Then the terminal. Paste command A (below). Output: `close`. Back to Tab 1, press F5: the issue is gone from "Today's actions". Terminal: paste command B. Tab 1, F5: a new humidity issue is back. | "Humidity. An interoperability production polls Open-Meteo every ten minutes. Two readings above 70% open an episode and raise one SCO issue. One reading below 65% closes it. Let me send a dry reading: 60%. The rule closes the issue in SCO. Refresh. Sam's list is empty. Now I replay the humid week. It ends inside an episode, so a new issue opens." |
 | 10 | 3:45-4:15 | Tab 3, the DeepSee dashboard. Point at the four meters left to right, then the revenue bar chart, then the late-orders table. | "For the full picture, there is a DeepSee dashboard on SCO cubes. Expiring stock, late orders, the worst supplier, and humidity now. Revenue by product. And the late orders with the most days late." |
 | 11 | 4:15-4:40 | Tab 4, SQL page. Run `SELECT name, label, watchingThreshold, warningThreshold FROM SC_Core_Analytics_KPI.KpiDefinition`. Five rows appear. | "Every number is also an SCO Business KPI. Five KPIs, with SCO's own yellow and red thresholds: supplier on time, expiring stock, late orders, revenue by product, and humidity. They are visible to every SCO tool, Workbench too." |
-| 11a | **[PLANNED]** | **[PLANNED]** Embedded Python / own dataset / IPM: one short shot each, if they are ready. Take the time from shots 8 and 10. | **[PLANNED]** "...". Write one or two sentences when the feature is done. |
+| 11a | (take 20 s from shots 8 and 10) | Tab 1, "Humidity now" card: point at the line "Trend (3 h): ..." under the reading. Then the editor: `data/humid-week.csv` (scroll once), then `module.xml`. | "The line under the humidity reading is Embedded Python: a least-squares fit over the last three hours, telling Sam how many hours until humidity crosses 70%, or drops below 65% if an episode is open. The humidity history is our own dataset: a real humid week at this warehouse, from Open-Meteo. At install it replays through the alert rule. And the whole app also installs with IPM, from this module file." |
 | 12 | 4:40-4:50 | Back to Tab 1, full page. Do not click. **Wrap-up, 10 seconds.** | "So, Sam's decision: sell or move six lots today, call two suppliers, and move the chocolate to a dry zone. One page, built on SCO. Thank you." |
 
 ### Shot 9 commands (copy and paste)
@@ -80,7 +81,7 @@ halt
 EOS
 ```
 
-Command B, replay the humid morning (deletes the old demo readings, seeds them again, opens a new episode and a new SCO issue):
+Command B, replay the humid week (deletes the old demo readings and the closed demo issues, replays `data/humid-week.csv`, and ends with a new open episode and a new open SCO issue):
 
 ```bash
 docker compose exec -T sco iris session IRIS -U SC <<'EOS'
