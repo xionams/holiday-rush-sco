@@ -17,8 +17,8 @@ ClassMethod File() As %String
     quit ##class(HolidayRush.Setup).Path("data") _ ..#FILENAME
 }
 
-/// Does nothing if a demo episode exists. pForce replays the week: the open demo issue is closed and the old demo
-/// episodes and readings are deleted first. pFile replaces the shipped week (tests). The file is read and checked
+/// Does nothing if a demo episode exists. pForce replays the week: demo issues already closed are deleted, the open
+/// demo issue is closed, and the old demo episodes and readings are deleted first. pFile replaces the shipped week (tests). The file is read and checked
 /// before anything is deleted, so a bad file leaves the current demo stream as it was.
 ClassMethod SeedEpisode(pForce As %Boolean = 0, pFile As %String = "") As %Status
 {
@@ -30,7 +30,13 @@ ClassMethod SeedEpisode(pForce As %Boolean = 0, pFile As %String = "") As %Statu
         if exists, 'pForce quit
         set sc = ..ReadWeek($select(pFile = "": ..File(), 1: pFile), .readings)
         if $$$ISERR(sc) quit
+        set wh = ##class(HolidayRush.Humidity.OpenMeteo).Sites().%Get(0).warehouseId
         if pForce {
+            // Demo issues closed by earlier replays or by the week itself would pile up with every replay: delete them
+            // (SC_Data.Issue rows may be deleted; nothing in SCO refers to them). The open one is closed below and kept
+            // until the next replay, as the record that it was replaced.
+            set del = ##class(%SQL.Statement).%ExecDirect(, "DELETE FROM SC_Data.Issue WHERE source = 'demo' AND status = 'closed' AND uid %STARTSWITH 'HR-HUM-' AND impactedObjectId = ?", wh)
+            if del.%SQLCODE < 0 set sc = $$$ERROR($$$GeneralError, "Deleting closed demo issues: " _ del.%Message) quit
             // Close the old issues first; an episode whose issue did not close is kept, never orphaned.
             set ptr = 0
             while $listnext(ids, ptr, id) {
@@ -43,7 +49,6 @@ ClassMethod SeedEpisode(pForce As %Boolean = 0, pFile As %String = "") As %Statu
             &sql(DELETE FROM HolidayRush_Humidity.Reading WHERE Source = 'demo')
             if SQLCODE < 0 set sc = $$$ERROR($$$GeneralError, "Deleting the demo readings: SQLCODE " _ SQLCODE) quit
         }
-        set wh = ##class(HolidayRush.Humidity.OpenMeteo).Sites().%Get(0).warehouseId
         set now = ##class(HolidayRush.Humidity.Reading).NowUtc(), it = readings.%GetIterator()
         while it.%GetNext(, .r) {
             set at = ##class(HolidayRush.Humidity.Reading).Shift(now, -r.hoursAgo * 3600)

@@ -39,8 +39,12 @@ ClassMethod InstallModule(pRoot As %String) As %Status
         set sc = ex.AsStatus()
     }
     // IPM runs this inside a transaction that it commits afterwards. Adding the poll host to the running production
-    // (Ens.Director:UpdateProduction) commits that transaction early; without reopening it, IPM's own TCOMMIT fails
-    // with <COMMAND> (seen on the first real zpm "load"). Everything up to that point is already committed.
+    // (Ens.Director:UpdateProduction, in SetupHumidity) commits that transaction early; without reopening it, IPM's own
+    // TCOMMIT fails with <COMMAND> (seen on the first real zpm "load").
+    // Partial commit: everything written before that point (IPM's own records for this module, the dataset, the API,
+    // cubes, KPIs, dashboard, SSL config, the demo week) is committed then and is NOT rolled back if a later step or
+    // IPM itself fails; the transaction reopened here holds only what comes after (the /sam application and IPM's
+    // final records). Every Setup step is idempotent, so a failed install is repaired by running zpm "load" again.
     while $tlevel < $get(tl) { tstart }
     quit sc
 }

@@ -104,6 +104,16 @@ Method TestReplayOfTheWeek()
     do $$$AssertEquals(t.crossing.inHours, 7.1, "demo episode would close in 7.1 h")
 }
 
+/// Replays do not pile up closed demo issues: a replay deletes the closed ones and closes the open one, so after any
+/// number of replays there are the week's 5 issues (1 open) plus the 1 it replaced.
+Method TestReplaysDoNotPileUpIssues()
+{
+    for i = 1:1:3 { do $$$AssertStatusOK(##class(HolidayRush.Humidity.Demo).SeedEpisode(1), "replay " _ i) }
+    set q = "SELECT COUNT(*) FROM SC_Data.Issue WHERE source = 'demo' AND impactedObjectId = 'LOC-WARE-001'"
+    do $$$AssertEquals(..Count(q), 6, "demo issues after three replays")
+    do $$$AssertEquals(..Count(q _ " AND status = 'open'"), 1, "one open")
+}
+
 /// A malformed file fails the replay before anything is deleted: the demo stream and its open issue stay.
 Method TestBadFileKeepsTheDemoStream()
 {
