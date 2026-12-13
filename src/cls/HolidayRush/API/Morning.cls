@@ -196,7 +196,8 @@ ClassMethod LateSales(pAsOf As %Date) As %DynamicObject
     quit {"count": (late), "pct": ($select(counted: +$fnumber(late / counted * 100, "", 1), 1: 0)), "oldest": (oldest)}
 }
 
-/// Per warehouse: the latest reading of the live stream, else of the demo stream, with 24 hourly points before it.
+/// Per warehouse: the latest reading of the live stream, else of the demo stream, with 24 hourly points before it
+/// and the trend forecast of that stream (HolidayRush.Humidity.Trend).
 ClassMethod Humidity() As %DynamicObject
 {
     set status = ##class(HolidayRush.Config).Get("humidity.sourceStatus")
@@ -232,7 +233,11 @@ ClassMethod Warehouse(pWarehouseId As %String, pSource As %String, pLatest As %T
         "warehouseId": (pWarehouseId), "name": ($get(name)), "rh": (+$get(rh)), "readAt": (..Iso(pLatest)),
         "source": (pSource), "threshold": (##class(HolidayRush.Humidity.Rule).#OPENABOVE), "trend24h": (trend)
     }
-    do row.%Set("openEpisode", rs.%GetData(1) > 0, "boolean")
+    set open = rs.%GetData(1) > 0
+    do row.%Set("openEpisode", open, "boolean")
+    // Embedded Python forecast (Humidity.Trend): hours until RH crosses 70 (or 65 with an episode open), or null.
+    set trend = ##class(HolidayRush.Humidity.Trend).ForStream(pWarehouseId, pSource, pLatest, open)
+    do row.%Set("trend", trend, $select($isobject(trend): "", 1: "null"))
     quit row
 }
 

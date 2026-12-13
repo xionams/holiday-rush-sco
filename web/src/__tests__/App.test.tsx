@@ -74,6 +74,43 @@ describe("Sam's Morning", () => {
     expect(within(screen.getByRole("region", { name: "Humidity now" })).getByText("demo")).toBeTruthy();
   });
 
+  it("prints the humidity trend forecast under the reading", async () => {
+    serve(
+      payload((m) => {
+        m.humidity.warehouses[0].trend = { ratePerHour: 2, points: 13, windowHours: 3, crossing: { threshold: 70, direction: "above", inHours: 2.5 } };
+      }),
+    );
+    render(<App />);
+    await loaded();
+    const card = screen.getByRole("region", { name: "Humidity now" });
+    expect(within(card).getByText("Trend (3 h): rising 2%/h, above 70% in about 2.5 h")).toBeTruthy();
+    cleanup();
+    serve(
+      payload((m) => {
+        m.humidity.warehouses[0].trend = { ratePerHour: -2.1, points: 4, windowHours: 3, crossing: { threshold: 65, direction: "below", inHours: 7.1 } };
+      }),
+    );
+    render(<App />);
+    await loaded();
+    expect(within(screen.getByRole("region", { name: "Humidity now" })).getByText("Trend (3 h): falling 2.1%/h, below 65% in about 7.1 h")).toBeTruthy();
+    cleanup();
+    serve(
+      payload((m) => {
+        m.humidity.warehouses[0].trend = { ratePerHour: 0, points: 4, windowHours: 3, crossing: null };
+      }),
+    );
+    render(<App />);
+    await loaded();
+    expect(within(screen.getByRole("region", { name: "Humidity now" })).getByText("Trend (3 h): steady")).toBeTruthy();
+  });
+
+  it("shows no forecast when the trend is null", async () => {
+    serve(payload((m) => (m.humidity.warehouses[0].trend = null)));
+    render(<App />);
+    await loaded();
+    expect(within(screen.getByRole("region", { name: "Humidity now" })).queryByText(/^Trend \(/)).toBeNull();
+  });
+
   it("shows an at-risk lot with daysToExpiry 3 before one with 10", async () => {
     serve(
       payload((m) => {

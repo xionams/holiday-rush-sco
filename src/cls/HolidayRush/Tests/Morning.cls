@@ -172,6 +172,10 @@ Method TestHumidityHasTheDemoWarehouse()
         do $$$AssertTrue((w.trend24h.%Size() > 0) && (w.trend24h.%Size() '> 25), "hourly trend: " _ w.trend24h.%Size())
         do $$$AssertEquals(w.trend24h.%Get(w.trend24h.%Size() - 1).at, w.readAt, "trend ends at the latest reading")
         do $$$AssertEquals(w.%GetTypeOf("openEpisode"), "boolean", "openEpisode is boolean")
+        // The Embedded Python forecast over the same stream; null only when there is too little data.
+        do $$$AssertTrue($lf($lb("object", "null"), w.%GetTypeOf("trend")), "trend is an object or null: " _ w.%GetTypeOf("trend"))
+        set expect = ##class(HolidayRush.Humidity.Trend).ForStream(w.warehouseId, w.source, $translate($extract(w.readAt, 1, 19), "T", " "), w.openEpisode)
+        do $$$AssertEquals($select($isobject(w.trend): w.trend.%ToJSON(), 1: ""), $select($isobject(expect): expect.%ToJSON(), 1: ""), "trend = Trend.ForStream of the stream shown")
     }
 }
 

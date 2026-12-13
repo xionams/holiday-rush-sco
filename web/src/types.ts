@@ -69,6 +69,15 @@ export interface HumidityPoint {
   rh: number;
 }
 
+/** Embedded Python forecast over the last windowHours of readings (HolidayRush.Humidity.Trend). */
+export interface HumidityTrend {
+  ratePerHour: number;
+  points: number;
+  windowHours: number;
+  /** Rising toward the episode threshold (above) or, with an episode open, falling toward the closing one (below); null if none within 24 h. */
+  crossing: { threshold: number; direction: "above" | "below"; inHours: number } | null;
+}
+
 export interface Warehouse {
   warehouseId: string;
   name: string;
@@ -78,6 +87,8 @@ export interface Warehouse {
   threshold: number;
   trend24h: HumidityPoint[];
   openEpisode: boolean;
+  /** null when there is too little data. */
+  trend: HumidityTrend | null;
 }
 
 export interface Humidity {

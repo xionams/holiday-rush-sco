@@ -159,6 +159,8 @@ check "morning: atRiskTotal counts every lot in the window (at least the listed 
   test "$(echo "$MORNING" | jq -r '(.atRiskTotal.lots >= (.atRisk | length)) and (.atRiskTotal.units >= ([.atRisk[].quantity] | add // 0)) and (.useNextTotal >= (.useNext | length))' 2>/dev/null)" = true
 check "morning: humidity has a warehouse with threshold 70" \
   test "$(echo "$MORNING" | jq -r '(.humidity.warehouses | length >= 1) and (.humidity.warehouses | all(.threshold == 70))' 2>/dev/null)" = true
+check "morning: every warehouse has a trend (the Embedded Python forecast; null only with too little data)" \
+  test "$(echo "$MORNING" | jq -r '.humidity.warehouses | all(has("trend") and (.trend == null or (.trend.ratePerHour | type) == "number"))' 2>/dev/null)" = true
 check "morning?asOf=bad: 400" test "$(code "$API/morning?asOf=bad")" = 400
 check "morning?asOf=bad: JSON error body" \
   test "$(curl -s "$API/morning?asOf=bad" | jq -r .error 2>/dev/null)" = "invalid asOf, expected YYYY-MM-DD"

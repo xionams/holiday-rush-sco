@@ -1,4 +1,4 @@
-import type { Humidity as HumidityData, HumidityPoint, Warehouse } from "../types";
+import type { Humidity as HumidityData, HumidityPoint, HumidityTrend, Warehouse } from "../types";
 import { Card, DashboardLink, Empty, Pill } from "./Card";
 import { dateTimeUtc, timeUtc } from "../format";
 
@@ -28,6 +28,15 @@ function Trend({ points, threshold }: { points: HumidityPoint[]; threshold: numb
   );
 }
 
+/** "Trend (3 h): rising 2%/h, above 70% in about 2.5 h" */
+export function forecastText(t: HumidityTrend): string {
+  const head = `Trend (${t.windowHours} h): `;
+  if (t.ratePerHour === 0) return `${head}steady`;
+  const rate = `${t.ratePerHour > 0 ? "rising" : "falling"} ${Math.abs(t.ratePerHour)}%/h`;
+  const c = t.crossing;
+  return c ? `${head}${rate}, ${c.direction} ${c.threshold}% in about ${c.inHours} h` : `${head}${rate}`;
+}
+
 function Reading({ w }: { w: Warehouse }) {
   const over = w.rh > w.threshold;
   return (
@@ -45,6 +54,7 @@ function Reading({ w }: { w: Warehouse }) {
           {w.openEpisode && <span className="episode">episode open</span>}
         </span>
       </div>
+      {w.trend && <p className="forecast">{forecastText(w.trend)}</p>}
       <Trend points={w.trend24h} threshold={w.threshold} />
     </div>
   );

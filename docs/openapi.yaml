@@ -295,7 +295,7 @@ components:
               type: array
               items:
                 type: object
-                required: [warehouseId, name, rh, readAt, source, threshold, trend24h, openEpisode]
+                required: [warehouseId, name, rh, readAt, source, threshold, trend24h, openEpisode, trend]
                 properties:
                   warehouseId: { type: string }
                   name: { type: string }
@@ -313,6 +313,28 @@ components:
                         at: { type: string, format: date-time }
                         rh: { type: number }
                   openEpisode: { type: boolean, description: An episode of the same stream is open. }
+                  trend:
+                    type: object
+                    nullable: true
+                    description: >-
+                      Forecast computed in IRIS Embedded Python (HolidayRush.Humidity.Trend:Fit): a least-squares line
+                      through the stream's readings of the last 3 hours. null with fewer than two readings spanning 30 minutes.
+                    required: [ratePerHour, points, windowHours, crossing]
+                    properties:
+                      ratePerHour: { type: number, description: "Fitted change in RH, percentage points per hour (1 decimal)." }
+                      points: { type: integer, description: Readings fitted. }
+                      windowHours: { type: number, enum: [3] }
+                      crossing:
+                        type: object
+                        nullable: true
+                        description: >-
+                          With no episode open and RH rising, when RH goes above 70 (an episode opens); with an episode open
+                          and RH falling, when it goes below 65 (the episode closes). null otherwise or beyond 24 hours.
+                        required: [threshold, direction, inHours]
+                        properties:
+                          threshold: { type: number, enum: [70, 65] }
+                          direction: { type: string, enum: [above, below] }
+                          inHours: { type: number, description: Hours from the latest reading at the fitted rate (1 decimal). }
         links:
           type: object
           required: [dashboard, issues]

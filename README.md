@@ -57,6 +57,14 @@ The warehouse dashboard after logging in:
 
 Extras: `HolidayRush.API.Morning` (the summary endpoint), the React screen in `web/`, and `HolidayRush.Data.Access`, the data-access layer for SCO inventory and sales tables.
 
+## Embedded Python
+
+IRIS Embedded Python (standard library only, works offline) computes the humidity forecast on Sam's screen:
+
+- `HolidayRush.Humidity.Trend:Fit` (`[ Language = python ]`): a least-squares line through the last 3 hours of readings; returns the rate in %/h and, when RH is rising toward 70% (or falling toward 65% with an episode open), the hours until it crosses. Called through `Trend:ForStream`, used by `HolidayRush.API.Morning` (`humidity.warehouses[].trend` in `/morning`) and printed as "Trend (3 h): ..." under the reading.
+
+Why and how: [docs/decisions.md](docs/decisions.md) (D14). Tests: `HolidayRush.Tests.Trend`.
+
 ## Business definitions
 
 - **Business date:** 2026-12-11 (the dataset snapshot date). Every date-dependent figure takes it by default and accepts `asOf=YYYY-MM-DD`.
