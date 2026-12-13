@@ -44,7 +44,16 @@ docker exec -it <sco-container> iris session IRIS -U %SYS
 SC> zpm "load /home/irisowner/holiday-rush-sco"
 ```
 
-The Activate phase calls `HolidayRush.Setup:InstallModule`, which runs the same `Setup.Run` as the image build, reading `dataset/`, `data/`, `src/dfi/` and `web/dist/` from the module folder. If `dataset/` has no CSVs but SC_Data already holds the CrunchCo data (for example loaded with SCO Workbench), the load is skipped; with neither, the install fails. Without `web/dist`, everything but `/sam` is installed. Unlike the image build, the humidity poll starts at once. Checked with a real `zpm "load"` in a fresh SCO Community container ([docs/decisions.md](docs/decisions.md), D16).
+The Activate phase copies `data/` and `src/dfi/` to `<mgr>/holidayrush/` (module.xml `FileCopy`) and calls `HolidayRush.Setup:InstallModule`, which runs the same `Setup.Run` as the image build. The CrunchCo CSVs come from `dataset/` in the module folder, or from `-DDataset=/path`; if there are none but SC_Data already holds the CrunchCo data (for example loaded with SCO Workbench), the load is skipped, and with neither the install fails. Without `web/dist`, everything but Sam's screen `/sam` is installed (the API, cubes, KPIs, dashboard, humidity alerts). Unlike the image build, the humidity poll starts at once.
+
+From a package instead of a checkout: `zpm "holiday-rush-sco package"` (after the load above) writes a `.tgz` holding the application classes, `data/` and `src/dfi/` (not the test classes, which are `Scope="test"`, and not `dataset/` or `web/dist`). Extract it into a folder of a filesystem repository and install it in another SCO instance:
+
+```objectscript
+SC> zpm "repo -fs -name hrlocal -path /home/irisowner/repo/ -depth 1"   // repo/holiday-rush-sco/ holds the extracted .tgz
+SC> zpm "install holiday-rush-sco -DDataset=/home/irisowner/dataset"
+```
+
+An install from a package has no `web/dist`, so `/sam` is skipped there; everything else works. Both ways were run for real in fresh SCO Community containers ([docs/decisions.md](docs/decisions.md), D16).
 
 ## URLs
 
@@ -126,7 +135,7 @@ CI (`.github/workflows/ci.yml`) builds the image, starts it and runs the same th
 | Docker Container Usage | `Dockerfile` and `docker-compose.yml`: `docker compose up -d --build` builds SCO with our code and the dataset and starts it ([Install](#install)) | + |
 | Embedded Python | `HolidayRush.Humidity.Trend:Fit` (humidity forecast in `/morning` and on the screen) and `HolidayRush.Humidity.Demo:ParseWeek` (dataset check at install), both `[ Language = python ]` ([Embedded Python](#embedded-python)) | + |
 | Build Your Own Dataset | `data/humid-week.csv`, a real humid week at the warehouse, replayed at install ([Our own dataset](#our-own-dataset)) | + |
-| IPM Package Deployment | `module.xml`, `zpm "load"` into an SCO container ([Install with IPM](#install-with-ipm-into-an-existing-sco-container)) | + |
+| IPM Package Deployment | `module.xml`. Verified in fresh SCO Community containers with IPM 0.10.11: `zpm "load"` from a checkout (whole app including `/sam`), and `zpm "package"` then `zpm "install"` of that package from a filesystem repo with `-DDataset` (everything but `/sam`) ([Install with IPM](#install-with-ipm-into-an-existing-sco-container)) | + |
 | Video | pending | |
 | Article | pending | |
 | Survey | pending | |

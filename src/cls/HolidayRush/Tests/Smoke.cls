@@ -51,9 +51,10 @@ Method TestUnmatchedCsvIsAnError()
 /// Paths: the image layout by default; the repository layout under an IPM module root (web/dist for the screen).
 Method TestPathsImageAndModule()
 {
-    set saved = ##class(HolidayRush.Config).Get("install.root")
+    set saved = ##class(HolidayRush.Config).Get("install.root"), savedFiles = ##class(HolidayRush.Config).Get("install.files")
+    set savedDataset = ##class(HolidayRush.Config).Get("install.dataset")
     try {
-        do ##class(HolidayRush.Config).Set("install.root", "")
+        do ##class(HolidayRush.Config).Set("install.root", ""), ##class(HolidayRush.Config).Set("install.files", ""), ##class(HolidayRush.Config).Set("install.dataset", "")
         do $$$AssertEquals(##class(HolidayRush.Setup).Path("dataset"), "/opt/holidayrush/dataset/", "image: dataset")
         do $$$AssertEquals(##class(HolidayRush.Setup).Path("data"), "/opt/holidayrush/data/", "image: our dataset")
         do $$$AssertEquals(##class(HolidayRush.Setup).Path("web"), "/opt/holidayrush/web/", "image: built screen")
@@ -63,6 +64,15 @@ Method TestPathsImageAndModule()
         do $$$AssertEquals(##class(HolidayRush.Setup).Path("dataset"), "/home/irisowner/holiday-rush-sco/dataset/", "module: dataset")
         do $$$AssertEquals(##class(HolidayRush.Setup).Path("web"), "/home/irisowner/holiday-rush-sco/web/dist/", "module: built screen")
         do $$$AssertEquals(##class(HolidayRush.Setup).DFIFile(), "/home/irisowner/holiday-rush-sco/src/dfi/HolidayRush-Warehouse.dashboard.DFI", "module: dashboard")
+        // Installed from a package: data/ and src/dfi/ come from the FileCopy target, dataset/ and web/ from the module root.
+        do ##class(HolidayRush.Config).Set("install.files", "/usr/irissys/mgr/holidayrush/")
+        do $$$AssertEquals(##class(HolidayRush.Setup).Path("data"), "/usr/irissys/mgr/holidayrush/data/", "package: our dataset")
+        do $$$AssertEquals(##class(HolidayRush.Setup).DFIFile(), "/usr/irissys/mgr/holidayrush/src/dfi/HolidayRush-Warehouse.dashboard.DFI", "package: dashboard")
+        do $$$AssertEquals(##class(HolidayRush.Setup).Path("dataset"), "/home/irisowner/holiday-rush-sco/dataset/", "package: dataset from the root")
+        do ##class(HolidayRush.Config).Set("install.dataset", "/home/irisowner/dataset/")
+        do $$$AssertEquals(##class(HolidayRush.Setup).Path("dataset"), "/home/irisowner/dataset/", "package: -DDataset")
+        do ##class(HolidayRush.Config).Set("install.dataset", "")
+        do ##class(HolidayRush.Config).Set("install.files", "")
         // A module root whose dataset/ has no CSVs: the CrunchCo data is already in SC_Data, so the load is skipped.
         set dir = ##class(%File).NormalizeDirectory(##class(%File).TempFilename("hrmod"))
         do $$$AssertTrue(##class(%File).CreateDirectoryChain(dir _ "dataset"), "empty dataset dir")
@@ -72,7 +82,7 @@ Method TestPathsImageAndModule()
     } catch ex {
         do $$$AssertStatusOK(ex.AsStatus(), "no exception")
     }
-    do ##class(HolidayRush.Config).Set("install.root", saved)
+    do ##class(HolidayRush.Config).Set("install.root", saved), ##class(HolidayRush.Config).Set("install.files", savedFiles), ##class(HolidayRush.Config).Set("install.dataset", savedDataset)
 }
 
 ClassMethod Count(table As %String) As %Integer

@@ -15,24 +15,34 @@ ClassMethod Path(pName As %String) As %String
 {
     set root = ##class(HolidayRush.Config).Get("install.root")
     if root = "" quit ..#ROOT _ pName _ "/"
+    // data/ and src/dfi/ are copied by module.xml's FileCopy to install.files, which outlives the module folder.
+    set files = ##class(HolidayRush.Config).Get("install.files")
+    if (files '= "") && $lf($lb("data", "src"), pName) quit files _ pName _ "/"
+    // -DDataset=/path on zpm load/install (module.xml Default) points at the CrunchCo CSVs outside the module folder.
+    if pName = "dataset", ##class(HolidayRush.Config).Get("install.dataset") '= "" quit ##class(HolidayRush.Config).Get("install.dataset")
     quit root _ $case(pName, "web": "web/dist", : pName) _ "/"
 }
 
 /// IPM entry point (module.xml, Activate phase): the same install as the image build, from the module's directory.
-/// pRoot is IPM's ${root}. The CrunchCo CSVs are read from pRoot/dataset/ (copy the contest template's dataset/
+/// pRoot is IPM's ${root}; pFiles is where module.xml's FileCopy put data/ and src/dfi/; pDataset (zpm -DDataset=...)
+/// is a folder of CrunchCo CSVs. Without pDataset the CSVs are read from pRoot/dataset/ (copy the contest template's dataset/
 /// folder there); if it has none and SC_Data already holds the CrunchCo data (loaded earlier, for example with
 /// SCO Workbench), the load is skipped; with neither it is an error. Sam's screen (/sam) needs web/dist/, built with
 /// `npm ci && npm run build` in web/; without it /sam is skipped with a message and everything else is installed.
 /// Unlike the image build, the humidity poll starts at once (the production is updated) and live data is kept.
-ClassMethod InstallModule(pRoot As %String) As %Status
+ClassMethod InstallModule(pRoot As %String, pFiles As %String = "", pDataset As %String = "") As %Status
 {
     set sc = $$$OK
     try {
         set root = ##class(%File).NormalizeDirectory(pRoot)
         if '##class(%File).DirectoryExists(root) set sc = $$$ERROR($$$GeneralError, "HolidayRush: module root " _ pRoot _ " not found") quit
-        set sc = ##class(HolidayRush.Config).Set("install.root", root)
-        if $$$ISERR(sc) quit
-        write "HolidayRush: installing from ", root, !
+        set files = $select(pFiles = "": "", 1: ##class(%File).NormalizeDirectory(pFiles))
+        if (files '= "") && '##class(%File).Exists(files _ "data/humid-week.csv") set sc = $$$ERROR($$$GeneralError, "HolidayRush: " _ files _ "data/humid-week.csv not found (module.xml FileCopy)") quit
+        set dataset = $select(pDataset = "": "", 1: ##class(%File).NormalizeDirectory(pDataset))
+        if (dataset '= "") && '##class(%File).DirectoryExists(dataset) set sc = $$$ERROR($$$GeneralError, "HolidayRush: dataset folder " _ pDataset _ " not found") quit
+        do ##class(HolidayRush.Config).Set("install.root", root), ##class(HolidayRush.Config).Set("install.files", files)
+        do ##class(HolidayRush.Config).Set("install.dataset", dataset)
+        write "HolidayRush: installing from ", root, $select(files = "": "", 1: " (data and dashboard from " _ files _ ")"), !
         set tl = $tlevel
         set sc = ..Run(1, 0)
     } catch ex {

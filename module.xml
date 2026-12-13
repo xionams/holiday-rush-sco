@@ -8,10 +8,31 @@
       <Keywords>SCO,Supply Chain Orchestrator,DeepSee,KPI,REST,Interoperability,Embedded Python</Keywords>
       <Packaging>module</Packaging>
       <SourcesRoot>src</SourcesRoot>
-      <Resource Name="HolidayRush.PKG" Directory="cls"/>
-      <!-- Same install as the Docker build (HolidayRush.Setup:Run), reading dataset/, data/, src/dfi/ and web/dist/ from the module directory. -->
+      <!-- Application classes (every HolidayRush package except Tests). -->
+      <Resource Name="HolidayRush.API.PKG" Directory="cls"/>
+      <Resource Name="HolidayRush.BI.PKG" Directory="cls"/>
+      <Resource Name="HolidayRush.Data.PKG" Directory="cls"/>
+      <Resource Name="HolidayRush.Facts.PKG" Directory="cls"/>
+      <Resource Name="HolidayRush.Humidity.PKG" Directory="cls"/>
+      <Resource Name="HolidayRush.Lots.PKG" Directory="cls"/>
+      <Resource Name="HolidayRush.Config.CLS" Directory="cls"/>
+      <Resource Name="HolidayRush.Dataset.CLS" Directory="cls"/>
+      <Resource Name="HolidayRush.Issues.CLS" Directory="cls"/>
+      <Resource Name="HolidayRush.Setup.CLS" Directory="cls"/>
+      <Resource Name="HolidayRush.Timeliness.CLS" Directory="cls"/>
+      <!-- %UnitTest classes: only in developer mode (zpm "load ... -dev"), not in a plain load or install. -->
+      <Resource Name="HolidayRush.Tests.PKG" Directory="cls" Scope="test"/>
+      <!-- Files Setup reads, copied out of the module folder so a packaged module carries them. -->
+      <FileCopy Name="data/" Target="${mgrdir}holidayrush/data/"/>
+      <FileCopy Name="src/dfi/" Target="${mgrdir}holidayrush/src/dfi/"/>
+      <!-- Folder of the CrunchCo CSVs; empty means dataset/ in the module folder. Override: -DDataset=/path -->
+      <Default Name="Dataset" Value=""/>
+      <!-- Same install as the Docker build (HolidayRush.Setup:Run). dataset/ and web/dist/ are read from the module
+           folder when present (a checkout); they are not part of the package. -->
       <Invoke Class="HolidayRush.Setup" Method="InstallModule" Phase="Activate" When="After" CheckStatus="true">
         <Arg>${root}</Arg>
+        <Arg>${mgrdir}holidayrush/</Arg>
+        <Arg>${Dataset}</Arg>
       </Invoke>
     </Module>
   </Document>
