@@ -28,7 +28,7 @@ If the template/dataset (Dec 7) turns out to include its own humidity feed, pref
 
 - **One main submission, polished end to end.** All four tasks, plus a product-grade "Sam's Morning" screen that makes the entry stand out.
 - **Checkpoint on Dec 14.** If the main entry is complete, stable and installable from a fresh clone by then, decide whether to (a) spin off a small second submission and/or (b) add an AI assistant layer. If not, all remaining time goes to polishing the main entry.
-- Rationale: one strong entry beats two average ones for top Expert places; the checkpoint also leaves a safety margin (family due date late Dec).
+- Rationale: one strong entry beats two average ones for top Expert places; the checkpoint also leaves a safety margin before the deadline.
 
 ## 3. Goals
 
@@ -62,7 +62,6 @@ If the template/dataset (Dec 7) turns out to include its own humidity feed, pref
 - **Pre-contest work:** contest opens Dec 7. Until the terms are verified, work before Dec 7 is limited to environment setup and throwaway spikes; the real repo starts Dec 7. (Builder: check the contest terms page and relax this if allowed.)
 - **Unknowns until Dec 7:** exact SCO data model of the CrunchCo dataset; list of Technology Bonuses (announced separately). Class/table names below are placeholders to verify.
 - **Dev environment:** Omarchy (Arch Linux) machine, always on, running Claude Code; Docker available. Repo on GitHub (public).
-- **Schedule assumption (author's call, correctable):** no work planned Friday evening–Saturday (Dec 11–12, Dec 18–19).
 
 ## 7. Approaches considered
 
@@ -192,7 +191,7 @@ Each section links to the full DeepSee dashboard or SCO issue view. Visual style
 | Sun Dec 20 | README, video, final release + tag (code frozen) |
 | Dec 21–27 | Article, bonuses, community engagement |
 
-Early publishing is deliberate: if family events take over, a complete entry is already submitted.
+Early publishing is deliberate: a complete entry is submitted well before the deadline.
 
 ## 12. Left to the builder
 
