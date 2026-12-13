@@ -130,23 +130,23 @@ Method TestSeedEpisodeIsIdempotent()
 {
     do $$$AssertStatusOK(##class(HolidayRush.Humidity.Demo).SeedEpisode(), "seed")
     do $$$AssertStatusOK(##class(HolidayRush.Humidity.Demo).SeedEpisode(), "seed again")
-    do $$$AssertEquals(..Count("SELECT COUNT(*) FROM HolidayRush_Humidity.Episode WHERE IsDemo = 1"), 1, "exactly one demo episode")
-    do $$$AssertEquals(..Count("SELECT COUNT(*) FROM HolidayRush_Humidity.Reading WHERE Source = 'demo'"), 6, "six demo readings")
+    do $$$AssertEquals(..Count("SELECT COUNT(*) FROM HolidayRush_Humidity.Episode WHERE IsDemo = 1 AND ClosedAt IS NULL"), 1, "exactly one open demo episode")
+    do $$$AssertEquals(..Count("SELECT COUNT(*) FROM HolidayRush_Humidity.Reading WHERE Source = 'demo'"), 168, "a week of demo readings (data/humid-week.csv)")
     do $$$AssertEquals(..Count("SELECT COUNT(*) FROM SC_Data.Issue WHERE source = 'demo' AND status = 'open'"), 1, "exactly one open demo issue")
     set ep = ##class(HolidayRush.Humidity.Episode).OpenFor("LOC-WARE-001", 1)
-    do $$$AssertEquals(ep.PeakRH, 84, "demo peak")
+    do $$$AssertEquals(ep.PeakRH, 86, "peak of the open demo episode")
     do $$$AssertEquals(..Issue(ep.IssueId, "severity"), 3, "demo issue is high")
 }
 
-/// Force replays: the old demo issue is closed, the old episode and readings are replaced by one new set.
+/// Force replays: the old demo issue is closed, the old episodes and readings are replaced by one new set.
 Method TestSeedEpisodeForceReplays()
 {
     do $$$AssertStatusOK(##class(HolidayRush.Humidity.Demo).SeedEpisode(), "seed")
     set old = ##class(HolidayRush.Humidity.Episode).OpenFor("LOC-WARE-001", 1).IssueId
     do $$$AssertStatusOK(##class(HolidayRush.Humidity.Demo).SeedEpisode(1), "force")
     do $$$AssertEquals(..Issue(old, "status"), "closed", "old demo issue closed")
-    do $$$AssertEquals(..Count("SELECT COUNT(*) FROM HolidayRush_Humidity.Episode WHERE IsDemo = 1"), 1, "one demo episode")
-    do $$$AssertEquals(..Count("SELECT COUNT(*) FROM HolidayRush_Humidity.Reading WHERE Source = 'demo'"), 6, "six demo readings")
+    do $$$AssertEquals(..Count("SELECT COUNT(*) FROM HolidayRush_Humidity.Episode WHERE IsDemo = 1 AND ClosedAt IS NULL"), 1, "one open demo episode")
+    do $$$AssertEquals(..Count("SELECT COUNT(*) FROM HolidayRush_Humidity.Reading WHERE Source = 'demo'"), 168, "a week of demo readings")
     do $$$AssertEquals(..Count("SELECT COUNT(*) FROM SC_Data.Issue WHERE source = 'demo' AND status = 'open'"), 1, "one open demo issue")
 }
 

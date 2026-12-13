@@ -33,6 +33,33 @@ Header to column, where the names differ (every other header equals its column):
 Dropped on purpose (2): products.ImageUrl (SC_Data.Product has no image column; the CSV values are currency codes) and salesOrders.Type (SC_Data.SalesOrder has no type column).
 Note: SupplyShipment.DeliveryDate is `actualTimeOfArrival` (per ruling), 1667 of 1777 rows are filled; `deliveredDateTime` stays empty.
 
+## Our own dataset: `data/humid-week.csv` (the demo humidity stream)
+
+The CrunchCo data has no humidity at all, and a live poll shows humidity only from the moment the container starts, so
+the humidity task had nothing to show on a fresh, offline or dry-weather install. `data/humid-week.csv` is a dataset of our
+own, committed to this repository (the CrunchCo CSVs still are not):
+
+- **Origin.** Hourly `relative_humidity_2m` for 2025-12-01 08:00 to 2025-12-08 07:00 UTC (168 rows) at the warehouse's
+  coordinates (`LOC-WARE-001`, 40.264070, -76.795410; Open-Meteo answers for its grid cell at 40.246, -76.854), from the
+  Open-Meteo Historical Weather API (`archive-api.open-meteo.com/v1/archive`, reanalysis data, CC BY 4.0; attribution in NOTICE).
+  We picked it as a humid week: RH is above 70% in 99 of its 168 hours.
+  Values are as Open-Meteo returned them, not edited.
+- **Columns.** `time` (UTC hour, `YYYY-MM-DDTHH:MM`) and `relative_humidity_2m` (percent, 0 to 100): Open-Meteo's own names.
+- **Load.** `HolidayRush.Humidity.Demo:SeedEpisode` (called by `Setup.Run` at image build) reads it with
+  `Demo:ReadWeek` -> `Demo:ParseWeek`, an Embedded Python method (standard library `csv`), and replays it through the
+  ordinary alert rule (`Humidity.Rule:Evaluate`) as the `demo` stream, shifted so the last reading is 1 hour ago. Same
+  fail-loud rule as the CrunchCo load: a wrong header, a blank line, a row without 2 fields, a time that is not a UTC hour,
+  an RH that is not a number from 0 to 100, or a row that is not exactly one hour after the previous one makes `Setup.Run`
+  return an error naming the file and line, and the image build fails. The file is checked before the old demo stream is
+  deleted. After the replay there must be one open demo episode with an open SCO issue, or it is an error too.
+- **What it shows.** The rule opens and closes four episodes during the week (peaks 97, 88, 92 and 89; each raises a SCO
+  issue that is resolved when RH drops below 65) and ends inside a fifth (peak 86, still open: the open demo issue on the
+  screen). The last four hours (86, 86, 83, 80) give the Embedded Python forecast "falling 2.1%/h, below 65% in about 7.1 h".
+  The humidity cube and KPI see the last 24 hours of the stream.
+- **Business figures unchanged.** The file touches only our humidity tables (`HolidayRush_Humidity.*`) and the humidity
+  issues; the supplier table, expiring %, late sales orders and every other CrunchCo figure are as before.
+- The replaced demo was 6 hand-written readings (`demo-episode.json`, one episode, peak 84).
+
 # SCO data model recon (Task 2)
 
 Verified on the running instance (SCO Community 1.7.3, namespace `SC`). Only `HolidayRush.Data.Access` names SCO tables; all other code goes through it.

@@ -57,20 +57,27 @@ The warehouse dashboard after logging in:
 
 Extras: `HolidayRush.API.Morning` (the summary endpoint), the React screen in `web/`, and `HolidayRush.Data.Access`, the data-access layer for SCO inventory and sales tables.
 
+## Our own dataset
+
+`data/humid-week.csv` (committed; the CrunchCo CSVs are not) is a week of hourly relative humidity at the warehouse's coordinates, 2025-12-01 08:00 to 2025-12-08 07:00 UTC (168 rows), from the Open-Meteo Historical Weather API (CC BY 4.0, see NOTICE). Columns: `time` (UTC hour) and `relative_humidity_2m` (%). CrunchCo has no humidity data, and a live poll only starts with the container, so without it the humidity task shows nothing on a fresh or offline install.
+
+At image build `HolidayRush.Humidity.Demo:SeedEpisode` checks every row (Embedded Python, below; any bad row fails the build, like the CrunchCo load) and replays the week through the alert rule as the `demo` stream, ending 1 hour ago: four episodes open and close (four resolved SCO issues) and a fifth is still open (the open demo issue on Sam's screen). It touches only the humidity tables and humidity issues; the supplier, expiring-stock and late-order figures are unchanged. Details: [docs/data-model.md](docs/data-model.md#our-own-dataset-datahumid-weekcsv-the-demo-humidity-stream).
+
 ## Embedded Python
 
-IRIS Embedded Python (standard library only, works offline) computes the humidity forecast on Sam's screen:
+IRIS Embedded Python (standard library only, works offline) runs two parts of the humidity task:
 
+- `HolidayRush.Humidity.Demo:ParseWeek` (`[ Language = python ]`): reads and checks our own dataset `data/humid-week.csv` at install with the `csv` module (header, UTC hours exactly one apart, RH a number from 0 to 100) and raises an error naming the file and line; `Demo:ReadWeek` turns that into a failed install.
 - `HolidayRush.Humidity.Trend:Fit` (`[ Language = python ]`): a least-squares line through the last 3 hours of readings; returns the rate in %/h and, when RH is rising toward 70% (or falling toward 65% with an episode open), the hours until it crosses. Called through `Trend:ForStream`, used by `HolidayRush.API.Morning` (`humidity.warehouses[].trend` in `/morning`) and printed as "Trend (3 h): ..." under the reading.
 
-Why and how: [docs/decisions.md](docs/decisions.md) (D14). Tests: `HolidayRush.Tests.Trend`.
+Why and how: [docs/decisions.md](docs/decisions.md) (D14). Tests: `HolidayRush.Tests.Trend`, `HolidayRush.Tests.HumidWeek`.
 
 ## Business definitions
 
 - **Business date:** 2026-12-11 (the dataset snapshot date). Every date-dependent figure takes it by default and accepts `asOf=YYYY-MM-DD`.
 - **Supplier on time:** a purchase-order line is on time if the full ordered quantity was delivered on or before the purchase order's `RequestedDeliveryDate`. A line is received on the latest delivery date among the shipments that carry it. Open lines past their date count as late. Status colours: green at 90% or more, amber 75 to 90, red below 75. See [docs/decisions.md](docs/decisions.md) (D2).
 - **Next-expiring lot:** among lots of the item with quantity above zero, drop expired lots (expiry on or before `asOf`) and lots **within 3 weeks** (expiry <= `asOf` + 21 days); return the earliest remaining expiry, ties by larger quantity, then lot id.
-- **Humidity episode:** two consecutive readings above 70% relative humidity open an episode and raise one SCO issue per warehouse per episode; a single reading below 65% closes it and resolves the issue. A recorded demo episode is seeded at install so an issue exists from the first minute, even offline.
+- **Humidity episode:** two consecutive readings above 70% relative humidity open an episode and raise one SCO issue per warehouse per episode; a single reading below 65% closes it and resolves the issue. A real humid week at the warehouse (our own dataset, below) is replayed at install as the demo stream, so an issue exists from the first minute, even offline.
 - **Late sales order line:** a sales order line is late if it was shipped (arrived) after its promised date, or is still not fully shipped and the promised date is before `asOf`. Promised date = the order's committed delivery date, else its requested delivery date. Late % = late lines / decided lines (lines shipped, or open past their date). Only deliveries that arrived on or before `asOf` count.
 - **Expiring %:** quantity in lots with stock that expire within 21 days after `asOf` (not yet expired), as a percent of the quantity of all lots with stock. By quantity: the dataset has no inventory value.
 - **Revenue:** the sum of sales order line amounts (`SalesOrderLine.value`), excluding cancelled lines (none in this dataset).

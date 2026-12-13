@@ -7,6 +7,15 @@ Class HolidayRush.Setup
 /// Where the Dockerfile puts the CrunchCo CSVs.
 Parameter DATASETDIR = "/opt/holidayrush/dataset";
 
+/// Where the image keeps our files (Dockerfile): data/ (our own dataset).
+Parameter ROOT = "/opt/holidayrush/";
+
+/// A directory of the install, with a trailing slash: "data" (our own dataset, data/ in the repo).
+ClassMethod Path(pName As %String) As %String
+{
+    quit ..#ROOT _ pName _ "/"
+}
+
 /// verbose=1 prints what the dataset load did (the image build uses it; tests stay quiet).
 /// build=1 (only iris.script, at image build): the poll host is added to the production without starting it, and
 /// the end of the run removes any live humidity data, so the image ships the demo stream only.

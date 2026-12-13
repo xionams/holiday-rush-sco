@@ -20,6 +20,8 @@ FROM containers.intersystems.com/intersystems/supplychainorchestrator-community:
 USER root
 COPY --from=dataset --chown=irisowner:irisowner /tpl/dataset /opt/holidayrush/dataset
 COPY --chown=irisowner:irisowner src /opt/holidayrush/src
+# Our own dataset (data/humid-week.csv), replayed at install as the demo humidity stream.
+COPY --chown=irisowner:irisowner data /opt/holidayrush/data
 COPY --chown=irisowner:irisowner iris.script /opt/holidayrush/iris.script
 USER irisowner
 RUN iris start IRIS \

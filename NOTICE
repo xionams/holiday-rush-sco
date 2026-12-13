@@ -8,3 +8,8 @@ https://github.com/intersystems-community/sco-community-setup-example
 The contest template https://github.com/isc-chlangle/sc-developer-contest-setup (pinned at
 commit 90f15b90705043aab2cd79092db925acc3604a62) supplies the CrunchCo dataset. The Dockerfile
 downloads it at build time; the CSV files are not stored in this repository.
+
+data/humid-week.csv is hourly relative humidity from the Open-Meteo Historical Weather API
+(https://open-meteo.com/, "Weather data by Open-Meteo.com"), licensed under CC BY 4.0
+(https://creativecommons.org/licenses/by/4.0/). It is unmodified apart from the selection of
+one week and one variable.

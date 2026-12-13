@@ -70,6 +70,8 @@ sql_count() { # sql_count <SELECT COUNT(*) ...>: prints the count; the SQL goes 
 }
 OPEN_DEMO="SELECT COUNT(*) FROM SC_Data.Issue WHERE source = 'demo' AND status = 'open' AND impactedObjectType = 'Location'"
 check "fresh install: exactly 1 open demo humidity issue (SCO Issue Management)" test "$(sql_count "$OPEN_DEMO")" = 1
+check "fresh install: our own dataset data/humid-week.csv replayed (168 demo readings, 5 demo episodes, 1 open)" \
+  test "$(sql_count "SELECT COUNT(*) FROM HolidayRush_Humidity.Reading WHERE Source = 'demo'") $(sql_count "SELECT COUNT(*) FROM HolidayRush_Humidity.Episode WHERE IsDemo = 1") $(sql_count "SELECT COUNT(*) FROM HolidayRush_Humidity.Episode WHERE IsDemo = 1 AND ClosedAt IS NULL")" = "168 5 1"
 check "fresh install: humidity KPI HolidayRushHumidity registered once" \
   test "$(sql_count "SELECT COUNT(*) FROM SC_Core_Analytics_KPI.KpiDefinition WHERE name = 'HolidayRushHumidity'")" = 1
 check "fresh install: dashboard HolidayRush/Warehouse.dashboard exists once in the BI user library" \

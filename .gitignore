@@ -1,5 +1,7 @@
 dataset/
 *.csv
+# Our own dataset is committed (the contest CSVs are not).
+!data/*.csv
 node_modules/
 web/dist/
 .env
