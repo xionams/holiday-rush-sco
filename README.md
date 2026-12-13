@@ -4,7 +4,7 @@ Entry for the InterSystems "Holiday Rush Supply Chain" programming contest, buil
 
 ## TL;DR
 
-Sam runs the CrunchCo distribution center. This project answers the four contest tasks with SCO's own building blocks (analytics cubes, Business KPIs, a DeepSee dashboard, the interoperability production and SCO Issue Management), and adds one screen, **Sam's Morning** at `/sam/`, that puts the day's actions on a single page: open SCO issues, lots about to expire, the next lot to use per item, supplier on-time rate, late sales orders and warehouse humidity.
+Sam runs the CrunchCo distribution center. Holiday Rush answers the four contest tasks with SCO's own building blocks (cubes, Business KPIs, a dashboard, the interoperability production and SCO Issue Management) and adds **Sam's Morning** at `/sam/`: one page with today's open issues, expiring lots, late suppliers and orders, and warehouse humidity with an Embedded Python forecast. Install with `docker compose up -d --build` or IPM.
 
 ![Sam's Morning](docs/screenshots/sam-morning-1366x768.png)
 
@@ -76,7 +76,7 @@ The warehouse dashboard after logging in:
 |---|---|---|---|
 | 1 | Supplier Performance KPI | `HolidayRush.BI.SupplierCube`, `HolidayRush.BI.SupplierOnTimeKPI`, `HolidayRush.Facts.POLine`, `HolidayRush.Timeliness` | Analytics Cube, Business KPI |
 | 2 | Next-Expiring Lot API | `HolidayRush.API.v1`, `HolidayRush.Lots.Rule`, `HolidayRush.Lots.Service` | SCO inventory data (`SC_Data.ProductInventory`), IRIS REST API |
-| 3 | Humidity Alerts | `HolidayRush.Humidity.PollService`, `HolidayRush.Humidity.OpenMeteo`, `HolidayRush.Humidity.Rule`, `HolidayRush.Humidity.Demo`, `HolidayRush.Issues`, `HolidayRush.BI.HumidityCube`, `HolidayRush.BI.HumidityKPI` | Data Integration (production with a Business Service polling Open-Meteo), Business KPI, SCO Issue Management (`SC_Data.Issue`) |
+| 3 | Humidity Alerts | `HolidayRush.Humidity.PollService`, `HolidayRush.Humidity.OpenMeteo`, `HolidayRush.Humidity.Rule`, `HolidayRush.Humidity.Demo`, `HolidayRush.Humidity.Trend`, `HolidayRush.Issues`, `HolidayRush.BI.HumidityCube`, `HolidayRush.BI.HumidityKPI` | Data Integration (production with a Business Service polling Open-Meteo), Business KPI, SCO Issue Management (`SC_Data.Issue`), Embedded Python |
 | 4 | Warehouse Dashboard | `HolidayRush.BI.InventoryCube`, `HolidayRush.BI.SalesCube`, `HolidayRush.BI.WarehouseKPIs`, dashboard `HolidayRush/Warehouse` (`src/dfi`) | Analytics Cube, Business KPI, Dashboard |
 
 Extras: `HolidayRush.API.Morning` (the summary endpoint), the React screen in `web/`, and `HolidayRush.Data.Access`, the data-access layer for SCO inventory and sales tables.
@@ -121,7 +121,17 @@ CI (`.github/workflows/ci.yml`) builds the image, starts it and runs the same th
 
 ## Bonus Table
 
-To be filled when the bonus list is final.
+| Bonus Title | Proof | Added |
+|---|---|---|
+| Docker Container Usage | `Dockerfile` and `docker-compose.yml`: `docker compose up -d --build` builds SCO with our code and the dataset and starts it ([Install](#install)) | + |
+| Embedded Python | `HolidayRush.Humidity.Trend:Fit` (humidity forecast in `/morning` and on the screen) and `HolidayRush.Humidity.Demo:ParseWeek` (dataset check at install), both `[ Language = python ]` ([Embedded Python](#embedded-python)) | + |
+| Build Your Own Dataset | `data/humid-week.csv`, a real humid week at the warehouse, replayed at install ([Our own dataset](#our-own-dataset)) | + |
+| IPM Package Deployment | `module.xml`, `zpm "load"` into an SCO container ([Install with IPM](#install-with-ipm-into-an-existing-sco-container)) | + |
+| Video | pending | |
+| Article | pending | |
+| Survey | pending | |
+| Online Demo | pending | |
+| Find a Bug in SCO | pending | |
 
 ## License
 
