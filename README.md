@@ -92,7 +92,7 @@ At image build `HolidayRush.Humidity.Demo:SeedEpisode` checks every row (Embedde
 IRIS Embedded Python (standard library only, works offline) runs two parts of the humidity task:
 
 - `HolidayRush.Humidity.Demo:ParseWeek` (`[ Language = python ]`): reads and checks our own dataset `data/humid-week.csv` at install with the `csv` module (header, UTC hours exactly one apart, RH a number from 0 to 100) and raises an error naming the file and line; `Demo:ReadWeek` turns that into a failed install.
-- `HolidayRush.Humidity.Trend:Fit` (`[ Language = python ]`): a least-squares line through the last 3 hours of readings; returns the rate in %/h and, when RH is rising toward 70% (or falling toward 65% with an episode open), the hours until it crosses. Called through `Trend:ForStream`, used by `HolidayRush.API.Morning` (`humidity.warehouses[].trend` in `/morning`) and printed as "Trend (3 h): ..." under the reading.
+- `HolidayRush.Humidity.Trend:Fit` (`[ Language = python ]`): a least-squares line through the last 3 hours of readings; returns the rate in %/h and, when RH is rising toward 70% (or falling toward 65% with an episode open), the hours until it crosses. Called through `Trend:ForStream`, used by `HolidayRush.API.Morning` (`humidity.warehouses[].trend` in `/morning`) and printed as "Trend (3 h): ..." under the reading. The card shows the live Open-Meteo stream once it has enough readings for a forecast (two readings 30 minutes apart, so about 30 to 45 minutes after start); until then it shows the demo week, marked `demo`.
 
 Why and how: [docs/decisions.md](docs/decisions.md) (D14). Tests: `HolidayRush.Tests.Trend`, `HolidayRush.Tests.HumidWeek`.
 

@@ -196,18 +196,23 @@ ClassMethod LateSales(pAsOf As %Date) As %DynamicObject
     quit {"count": (late), "pct": ($select(counted: +$fnumber(late / counted * 100, "", 1), 1: 0)), "oldest": (oldest)}
 }
 
-/// Per warehouse: the latest reading of the live stream, else of the demo stream, with 24 hourly points before it
-/// and the trend forecast of that stream (HolidayRush.Humidity.Trend).
+/// Per warehouse: the live stream once it can give a forecast (Trend.HasEnoughData: two readings spanning 30 minutes
+/// within 3 hours), else the demo stream, else whatever live reading there is; with 24 hourly points before its latest
+/// reading and the trend forecast of that stream (HolidayRush.Humidity.Trend). `source` says which stream.
 ClassMethod Humidity() As %DynamicObject
 {
     set status = ##class(HolidayRush.Config).Get("humidity.sourceStatus")
     set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT WarehouseId, Source, MAX(ReadAt) FROM HolidayRush_Humidity.Reading GROUP BY WarehouseId, Source")
-    while rs.%Next() { set latest(rs.%GetData(1), $case(rs.%GetData(2), "live": 1, : 2)) = rs.%GetData(3) }
+    while rs.%Next() { set latest(rs.%GetData(1), rs.%GetData(2)) = rs.%GetData(3) }
     set out = [], wh = ""
     for {
         set wh = $order(latest(wh)) quit:wh=""
-        set rank = $order(latest(wh, ""))
-        do out.%Push(..Warehouse(wh, $select(rank = 1: "live", 1: "demo"), latest(wh, rank)))
+        if $data(latest(wh, "live")) && ('$data(latest(wh, "demo")) || ##class(HolidayRush.Humidity.Trend).HasEnoughData(wh, "live", latest(wh, "live"))) {
+            set src = "live"
+        } else {
+            set src = "demo"
+        }
+        do out.%Push(..Warehouse(wh, src, latest(wh, src)))
     }
     quit {"sourceStatus": ($select(status = "": "unknown", 1: status)), "warehouses": (out)}
 }

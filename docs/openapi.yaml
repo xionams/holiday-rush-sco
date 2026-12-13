@@ -301,7 +301,7 @@ components:
                   name: { type: string }
                   rh: { type: number, description: "Latest relative humidity, percent." }
                   readAt: { type: string, format: date-time, description: UTC. }
-                  source: { type: string, enum: [live, demo], description: demo only while the warehouse has no live reading. }
+                  source: { type: string, enum: [live, demo], description: "live once the live stream can give a forecast (at least two readings spanning 30 minutes within 3 hours); demo before that." }
                   threshold: { type: number, enum: [70] }
                   trend24h:
                     type: array

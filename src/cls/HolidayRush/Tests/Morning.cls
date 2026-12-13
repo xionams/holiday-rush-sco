@@ -179,6 +179,41 @@ Method TestHumidityHasTheDemoWarehouse()
     }
 }
 
+/// The live stream takes over only once it can give a forecast (2 readings spanning 30 minutes within 3 hours, the
+/// rule of Humidity.Trend); before that the demo stream shows, with its forecast. Uses its own test warehouse.
+Method TestLiveTakesOverOnceItHasATrend()
+{
+    set wh = ##class(HolidayRush.Tests.Humidity).#WH, r = "HolidayRush.Humidity.Rule"
+    do ##class(HolidayRush.Tests.Humidity).Clean()
+    try {
+        for h = 1, 2, 3 { do $classmethod(r, "Evaluate", wh, 60 + h, ##class(HolidayRush.Tests.Humidity).At(h), 1) }
+        do $classmethod(r, "Evaluate", wh, 55, "2026-12-01 10:00:00", 0)
+        set w = ..WarehouseRow(wh)
+        do $$$AssertEquals(w.source, "demo", "one live reading: the demo stream still shows")
+        do $$$AssertTrue($isobject(w.trend), "with the demo forecast")
+        do $$$AssertTrue(##class(HolidayRush.Humidity.Trend).HasEnoughData(wh, "demo", ##class(HolidayRush.Tests.Humidity).At(3)), "demo has enough data")
+        do $$$AssertTrue('##class(HolidayRush.Humidity.Trend).HasEnoughData(wh, "live", "2026-12-01 10:00:00"), "one live reading is not enough")
+        do $classmethod(r, "Evaluate", wh, 56, "2026-12-01 10:15:00", 0)
+        do $$$AssertEquals(..WarehouseRow(wh).source, "demo", "live readings 15 minutes apart: still demo")
+        do $classmethod(r, "Evaluate", wh, 57, "2026-12-01 10:30:00", 0)
+        set w = ..WarehouseRow(wh)
+        do $$$AssertEquals(w.source, "live", "live readings spanning 30 minutes: live shows")
+        do $$$AssertEquals(w.rh, 57, "latest live reading")
+        do $$$AssertEquals(w.trend.ratePerHour, 4, "live forecast: 55, 56, 57 over 30 minutes")
+    } catch ex {
+        do $$$AssertStatusOK(ex.AsStatus(), "no exception")
+    }
+    do ##class(HolidayRush.Tests.Humidity).Clean()
+}
+
+/// The /morning humidity row of one warehouse, or "".
+ClassMethod WarehouseRow(pWarehouseId As %String) As %DynamicObject
+{
+    set it = ##class(HolidayRush.API.Morning).Humidity().warehouses.%GetIterator()
+    while it.%GetNext(, .w) { if w.warehouseId = pWarehouseId return w }
+    quit ""
+}
+
 /// With no live reading the demo stream shows: the seeded demo episode is open.
 Method TestDemoEpisodeIsOpenWhenNoLiveReading()
 {

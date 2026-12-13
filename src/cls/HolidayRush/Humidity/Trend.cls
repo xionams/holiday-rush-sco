@@ -33,6 +33,19 @@ ClassMethod ForStream(pWarehouseId As %String, pSource As %String, pLatest As %T
     quit out
 }
 
+/// Whether a stream can give a forecast at pLatest: at least two readings within WINDOWHOURS up to pLatest, spanning
+/// at least MINSPANHOURS (the rule Fit applies). /morning shows the live stream only once this holds.
+ClassMethod HasEnoughData(pWarehouseId As %String, pSource As %String, pLatest As %TimeStamp) As %Boolean
+{
+    set from = ##class(HolidayRush.Humidity.Reading).Shift(pLatest, -..#WINDOWHOURS * 3600)
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*), MIN(ReadAt), MAX(ReadAt) FROM HolidayRush_Humidity.Reading " _
+        "WHERE WarehouseId = ? AND Source = ? AND ReadAt >= ? AND ReadAt <= ?", pWarehouseId, pSource, from, pLatest)
+    if 'rs.%Next() || (rs.%GetData(1) < 2) quit 0
+    set a = $zdatetimeh(rs.%GetData(2), 3), b = $zdatetimeh(rs.%GetData(3), 3)
+    set span = (($piece(b, ",") - $piece(a, ",")) * 86400) + ($piece(b, ",", 2) - $piece(a, ",", 2))
+    quit span >= (..#MINSPANHOURS * 3600)
+}
+
 /// Forecast from a JSON array of {at: ODBC or ISO timestamp, rh}: see ForStream. Never throws.
 ClassMethod Forecast(pPoints As %String, pEpisodeOpen As %Boolean = 0) As %DynamicObject
 {
