@@ -11,7 +11,7 @@ Method TestSamAppServesStaticFilesOnly()
     do $$$AssertEquals(name, "/sam", "app name")
     do $$$AssertStatusOK(..App(name, .a), "Get " _ name)
     do $$$AssertEquals($get(a("Enabled")), 1, "Enabled")
-    do $$$AssertEquals($get(a("Path")), ##class(HolidayRush.Setup).#WEBDIR, "Path")
+    do $$$AssertEquals($get(a("Path")), ##class(HolidayRush.Setup).Path("web"), "Path")
     do $$$AssertEquals($get(a("ServeFiles")), 1, "ServeFiles")
     do $$$AssertEquals($get(a("AutheEnabled")), 64, "unauthenticated only")
     do $$$AssertEquals($get(a("MatchRoles")), "", "no roles added")
@@ -47,7 +47,7 @@ Method TestDashboardAppHasDeepSeeEnabled()
 /// The image carries the built screen: index.html and the script it loads.
 Method TestBuiltFilesArePresent()
 {
-    set dir = ##class(HolidayRush.Setup).#WEBDIR
+    set dir = ##class(HolidayRush.Setup).Path("web")
     do $$$AssertTrue(##class(%File).Exists(dir _ "index.html"), dir _ "index.html exists")
     set html = ##class(%Stream.FileCharacter).%New()
     do html.LinkToFile(dir _ "index.html")

@@ -22,6 +22,30 @@ First start: a run of `scripts/smoke.sh` on this machine (fresh clone, image bui
 
 Stop and remove with `docker compose down -v`.
 
+### Install with IPM (into an existing SCO container)
+
+`module.xml` installs the same thing with the InterSystems Package Manager into the `SC` namespace of a running SCO instance, for example the organizers' `sco-community-setup-example` container. The SCO Community image does not ship IPM; install it once (needs internet, it pip-installs a dependency):
+
+```bash
+git clone https://github.com/xionams/holiday-rush-sco.git
+cd holiday-rush-sco
+cp -r /path/to/sc-developer-contest-setup/dataset ./dataset   # the CrunchCo CSVs (not committed here)
+(cd web && npm ci && npm run build)                            # optional: Sam's screen (/sam) needs web/dist
+curl -fsSLO https://github.com/intersystems/ipm/releases/download/v0.10.11/zpm-0.10.11.xml
+docker cp . <sco-container>:/home/irisowner/holiday-rush-sco
+docker exec -u root <sco-container> chown -R irisowner:irisowner /home/irisowner/holiday-rush-sco
+docker exec -it <sco-container> iris session IRIS -U %SYS
+```
+
+```objectscript
+%SYS> do $system.OBJ.Load("/home/irisowner/holiday-rush-sco/zpm-0.10.11.xml", "ck")
+%SYS> zpm "enable -map -globally"
+%SYS> zn "SC"
+SC> zpm "load /home/irisowner/holiday-rush-sco"
+```
+
+The Activate phase calls `HolidayRush.Setup:InstallModule`, which runs the same `Setup.Run` as the image build, reading `dataset/`, `data/`, `src/dfi/` and `web/dist/` from the module folder. If `dataset/` has no CSVs but SC_Data already holds the CrunchCo data (for example loaded with SCO Workbench), the load is skipped; with neither, the install fails. Without `web/dist`, everything but `/sam` is installed. Unlike the image build, the humidity poll starts at once. Checked with a real `zpm "load"` in a fresh SCO Community container ([docs/decisions.md](docs/decisions.md), D16).
+
 ## URLs
 
 Host ports are 52773 (web) and 1972 (superserver); override with `HR_WEB_PORT` and `HR_SUPERSERVER_PORT`. Both are published on 127.0.0.1 only, so the stack is reachable from this machine and not from the network. For a hosted demo, publish the web port on every interface with `HR_BIND=0.0.0.0 docker compose up -d` (the superserver stays on 127.0.0.1). The Web Gateway's management page answers only inside its own container.

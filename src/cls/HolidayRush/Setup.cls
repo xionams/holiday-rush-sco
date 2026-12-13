@@ -4,16 +4,64 @@
 Class HolidayRush.Setup
 {
 
-/// Where the Dockerfile puts the CrunchCo CSVs.
-Parameter DATASETDIR = "/opt/holidayrush/dataset";
-
-/// Where the image keeps our files (Dockerfile): data/ (our own dataset).
+/// Where the image keeps our files (Dockerfile): dataset/ (CrunchCo CSVs), data/ (our own dataset), src/, web/ (built).
 Parameter ROOT = "/opt/holidayrush/";
 
-/// A directory of the install, with a trailing slash: "data" (our own dataset, data/ in the repo).
+/// A directory of the install, with a trailing slash: "dataset" (CrunchCo CSVs), "data" (our own dataset), "src"
+/// (sources, src/dfi holds the dashboard) or "web" (the built screen). In the Docker image they are under ROOT.
+/// After an IPM install (InstallModule) they are in the module's directory, the repository layout, where the built
+/// screen is web/dist/.
 ClassMethod Path(pName As %String) As %String
 {
-    quit ..#ROOT _ pName _ "/"
+    set root = ##class(HolidayRush.Config).Get("install.root")
+    if root = "" quit ..#ROOT _ pName _ "/"
+    quit root _ $case(pName, "web": "web/dist", : pName) _ "/"
+}
+
+/// IPM entry point (module.xml, Activate phase): the same install as the image build, from the module's directory.
+/// pRoot is IPM's ${root}. The CrunchCo CSVs are read from pRoot/dataset/ (copy the contest template's dataset/
+/// folder there); if it has none and SC_Data already holds the CrunchCo data (loaded earlier, for example with
+/// SCO Workbench), the load is skipped; with neither it is an error. Sam's screen (/sam) needs web/dist/, built with
+/// `npm ci && npm run build` in web/; without it /sam is skipped with a message and everything else is installed.
+/// Unlike the image build, the humidity poll starts at once (the production is updated) and live data is kept.
+ClassMethod InstallModule(pRoot As %String) As %Status
+{
+    set sc = $$$OK
+    try {
+        set root = ##class(%File).NormalizeDirectory(pRoot)
+        if '##class(%File).DirectoryExists(root) set sc = $$$ERROR($$$GeneralError, "HolidayRush: module root " _ pRoot _ " not found") quit
+        set sc = ##class(HolidayRush.Config).Set("install.root", root)
+        if $$$ISERR(sc) quit
+        write "HolidayRush: installing from ", root, !
+        set tl = $tlevel
+        set sc = ..Run(1, 0)
+    } catch ex {
+        set sc = ex.AsStatus()
+    }
+    // IPM runs this inside a transaction that it commits afterwards. Adding the poll host to the running production
+    // (Ens.Director:UpdateProduction) commits that transaction early; without reopening it, IPM's own TCOMMIT fails
+    // with <COMMAND> (seen on the first real zpm "load"). Everything up to that point is already committed.
+    while $tlevel < $get(tl) { tstart }
+    quit sc
+}
+
+/// The CrunchCo load. In the image the CSVs must be there. After an IPM install a dataset/ folder without CSVs is
+/// accepted only if SC_Data already holds the CrunchCo suppliers.
+ClassMethod LoadDataset(verbose As %Boolean = 0) As %Status
+{
+    set dir = ..Path("dataset")
+    if ##class(HolidayRush.Config).Get("install.root") '= "" {
+        set rs = ##class(%ResultSet).%New("%File:FileSet")
+        do rs.Execute(dir, "*.csv", "Name")
+        if 'rs.%Next() {
+            set n = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) FROM SC_Data.Supplier")
+            do n.%Next()
+            if n.%GetData(1) = 0 quit $$$ERROR($$$GeneralError, "HolidayRush: no CrunchCo CSVs in " _ dir _ " and SC_Data is empty; copy the contest template's dataset/ folder there")
+            if verbose write "Dataset: no CSVs in ", dir, "; SC_Data already holds ", n.%GetData(1), " suppliers, load skipped", !
+            quit $$$OK
+        }
+    }
+    quit ##class(HolidayRush.Dataset).Load(dir, verbose)
 }
 
 /// verbose=1 prints what the dataset load did (the image build uses it; tests stay quiet).
@@ -21,13 +69,20 @@ ClassMethod Path(pName As %String) As %String
 /// the end of the run removes any live humidity data, so the image ships the demo stream only.
 ClassMethod Run(verbose As %Boolean = 0, build As %Boolean = 0) As %Status
 {
-    set sc = ##class(HolidayRush.Dataset).Load(..#DATASETDIR, verbose)
+    set sc = ..LoadDataset(verbose)
     if $$$ISOK(sc) set sc = ..SetupApi(verbose)
     if $$$ISOK(sc) set sc = ..SetupBI(verbose)
     if $$$ISOK(sc) set sc = ..SetupWarehouse(verbose)
     if $$$ISOK(sc) set sc = ..SetupDeepSee(verbose)
     if $$$ISOK(sc) set sc = ..SetupHumidity(verbose, build)
-    if $$$ISOK(sc) set sc = ..SetupWeb(verbose)
+    if $$$ISOK(sc) {
+        // An IPM install without the built screen skips /sam; the image always has it.
+        if (##class(HolidayRush.Config).Get("install.root") '= "") && '##class(%File).Exists(..Path("web") _ "index.html") {
+            write "Sam's Morning: ", ..Path("web"), "index.html not found, /sam skipped (build it with npm ci && npm run build in web/, then load again)", !
+        } else {
+            set sc = ..SetupWeb(verbose)
+        }
+    }
     if $$$ISOK(sc), build set sc = ..ClearLive(verbose)
     quit sc
 }
@@ -62,7 +117,7 @@ ClassMethod ClearLive(verbose As %Boolean = 0, pWarehouse As %String = "") As %S
     quit sc
 }
 
-/// Sam's Morning: the static web application /sam over the files the Dockerfile's node stage built (WEBDIR).
+/// Sam's Morning: the static web application /sam over the files the Dockerfile's node stage built (Path("web")).
 /// Idempotent. Unauthenticated, files only: no dispatch class and no MatchRoles, so a request runs as UnknownUser,
 /// which holds no roles; the page calls the REST API on the same origin. IRIS has no default document for a static
 /// app, so the web gateway (webgateway/CSP.conf) redirects /sam/ to /sam/index.html.
@@ -70,11 +125,10 @@ ClassMethod SetupWeb(verbose As %Boolean = 0) As %Status
 {
     set sc = $$$OK
     try {
-        set props("NameSpace") = $namespace
+        set props("NameSpace") = $namespace, props("Path") = ..Path("web")   // Path reads our config: before the switch to %SYS
         new $namespace
         set $namespace = "%SYS"
         set props("Description") = "Holiday Rush: Sam's Morning screen (static files)"
-        set props("Path") = ..#WEBDIR
         set props("Enabled") = 1
         set props("AutheEnabled") = 64
         set props("MatchRoles") = ""
@@ -268,12 +322,12 @@ ClassMethod SetupDashboard() As %Status
 {
     set sc = $$$OK
     try {
-        set sc = ##class(%DeepSee.UserLibrary.Utils).%ImportContainer(..#DFIFILE, 1, 0)
+        set sc = ##class(%DeepSee.UserLibrary.Utils).%ImportContainer(..DFIFile(), 1, 0)
         if $$$ISERR(sc) quit
         set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) FROM %DeepSee_UserLibrary.FolderItem WHERE fullName = ?", ..#DASHBOARD)
         do rs.%Next()
         if rs.%GetData(1) '= 1 {
-            set sc = $$$ERROR($$$GeneralError, "dashboard " _ ..#DASHBOARD _ " was not imported from " _ ..#DFIFILE)
+            set sc = $$$ERROR($$$GeneralError, "dashboard " _ ..#DASHBOARD _ " was not imported from " _ ..DFIFile())
             quit
         }
     } catch ex {
@@ -284,13 +338,14 @@ ClassMethod SetupDashboard() As %Status
 
 Parameter APPNAME = "/api/holidayrush/v1";
 
-/// Sam's Morning: the web application and the directory the Dockerfile copies the built files into.
+/// Sam's Morning: the web application (its files are in Path("web")).
 Parameter WEBAPP = "/sam";
 
-Parameter WEBDIR = "/opt/holidayrush/web/";
-
 /// The dashboard and the pivots behind it, exported with %DeepSee.UserLibrary.Utils:%ExportContainer.
-Parameter DFIFILE = "/opt/holidayrush/src/dfi/HolidayRush-Warehouse.dashboard.DFI";
+ClassMethod DFIFile() As %String
+{
+    quit ..Path("src") _ "dfi/HolidayRush-Warehouse.dashboard.DFI"
+}
 
 Parameter DASHBOARD = "HolidayRush/Warehouse.dashboard";
 
