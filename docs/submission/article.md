@@ -1,7 +1,5 @@
 # Building on Supply Chain Orchestrator: three things I learned in the Holiday Rush contest
 
-[ZION: optional one-line personal opening, e.g. who you are and why you joined this contest.]
-
 For the Holiday Rush Supply Chain contest I built **Holiday Rush: Sam's Morning** on the SCO Community image (`2026.1-1.7.3`) and the CrunchCo dataset. It answers the four contest tasks (supplier on-time KPI, next-expiring lot API, humidity alerts, warehouse dashboard) and adds one page for Sam, the warehouse manager: open SCO issues, lots about to expire, the next lot to pick, supplier on-time rate, late sales orders and warehouse humidity.
 
 The judges' question is "Would Sam use this on a Monday morning in December?". So I kept everything inside SCO and put the result on one screen. This article is about the SCO part: what it gave me, and three things that cost me time.
@@ -35,7 +33,7 @@ Two details followed from this.
 - **`valueType` `raw`, not `percentage`.** In SCO, `percentage` means: the measure under `kpiConditions` divided by the same measure under `baseConditions`. My `LatePct` measure is already a percentage of decided lines, so `raw` returns it as is (18.6% overall). With `percentage`, a base that matches no rows divides by zero. Another participant had already reported that as [sco-bug-reports #4](https://github.com/intersystems-community/sco-bug-reports/issues/4).
 - **Rounding at the edge.** The cube's `LatePct` is rounded to one decimal. The screen colours from the unrounded on-time %. Harvest Hollow Nut Co. is 343 of 381 lines on time = 90.03%: green on the screen, but the late % rounds to 10.0, which is yellow in SCO. I kept the rounded value because SCO displays it as is, and documented the two thin bands where the two can disagree.
 
-I could not open the SCO KPI UI from my setup, so the colour direction is my reading of the model, not something I saw in the UI. [ZION: if you check the colours in Workbench before publishing, replace this sentence with what you saw.]
+I could not open the SCO KPI UI from my setup, so the colour direction is my reading of the model, not something I saw in the UI.
 
 ## Lesson 2: "Query cancelled" on the dashboard was the dashboard's own error
 
@@ -82,10 +80,10 @@ Then open http://localhost:52773/sam/. The API and the screen need no login. The
 ## Links
 
 - Repository: https://github.com/xionams/holiday-rush-sco
-- Open Exchange: [ZION: Open Exchange app link]
-- Demo video: [ZION: YouTube link]
+- Open Exchange: <add the Open Exchange link after publishing>
+- Demo video: <add the YouTube link after uploading>
 - Contest: https://community.intersystems.com/post/intersystems-programming-contest-holiday-rush-supply-chain
 - SCO Community setup example: https://github.com/intersystems-community/sco-community-setup-example
 - SCO bug reports: https://github.com/intersystems-community/sco-bug-reports
 
-[ZION: closing line, e.g. a vote request or a question to readers.]
+If you try it, tell me in the comments what Sam's morning page is missing. And if you find it useful, a vote in the Community nomination is very welcome.
