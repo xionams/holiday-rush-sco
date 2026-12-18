@@ -1,7 +1,9 @@
 /// Next-Expiring Lot API, version 1 (the dispatch class of the web application /api/holidayrush/v1).
 /// Thin by design: parsing and routing here, the rule in HolidayRush.Lots.Service, dates in HolidayRush.Config.
-/// Every response, errors included, is JSON; an unexpected error is logged and answered as {"error":"internal error"}.
-Class HolidayRush.API.v1 Extends %CSP.REST
+/// Every response, errors included, is JSON (except the Swagger UI page at /docs); an unexpected error is logged and
+/// answered as {"error":"internal error"}. Extends HolidayRush.API.Docs (Community Idea DPI-I-767): GET /openapi.json
+/// serves docs/openapi.yaml (converted to JSON by the image's node stage) and GET /docs is Swagger UI over it.
+Class HolidayRush.API.v1 Extends HolidayRush.API.Docs
 {
 
 Parameter CONTENTTYPE = "application/json";
@@ -21,6 +23,12 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 <Route Url="/morning" Method="GET" Call="Morning"/>
 <Route Url="/issues/:issueId" Method="GET" Call="IssueById"/>
 </Routes>
+}
+
+/// docs/openapi.yaml as JSON, written next to the built screen by web/scripts/apidocs.mjs.
+ClassMethod OpenAPIFile() As %String
+{
+    quit ##class(HolidayRush.Setup).Path("web") _ "apidocs/openapi.json"
 }
 
 ClassMethod Health() As %Status
