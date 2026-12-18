@@ -171,7 +171,7 @@ CI (`.github/workflows/ci.yml`) builds the image, starts it and runs the same th
 | Article | pending | |
 | Survey | pending | |
 | Online Demo | pending | |
-| Find a Bug in SCO | pending | |
+| Find a Bug in SCO | [sco-bug-reports #103](https://github.com/intersystems-community/sco-bug-reports/issues/103) (AI Assistant credentials API refuses its documented body) and [#104](https://github.com/intersystems-community/sco-bug-reports/issues/104) (AI Assistant reverse index reads a missing column, `SalesOrder.orderType`) | + |
 
 ## License
 
