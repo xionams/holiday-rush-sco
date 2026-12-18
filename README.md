@@ -4,7 +4,7 @@ Entry for the InterSystems "Holiday Rush Supply Chain" programming contest, buil
 
 ## TL;DR
 
-Sam runs the CrunchCo distribution center. Holiday Rush answers the four contest tasks with SCO's own building blocks (cubes, Business KPIs, a dashboard, the interoperability production and SCO Issue Management) and adds **Sam's Morning** at `/sam/`: one page with today's open issues, expiring lots, late suppliers and orders, and warehouse humidity with an Embedded Python forecast. Install with `docker compose up -d --build` or IPM.
+Sam runs the CrunchCo distribution center. Holiday Rush answers the four contest tasks with SCO's own building blocks (cubes, Business KPIs, a dashboard, the interoperability production and SCO Issue Management) and adds **Sam's Morning** at `/sam/`: one page with today's open issues, expiring lots, late suppliers and orders, and warehouse humidity with an Embedded Python forecast. Its REST API documents itself: interactive Swagger UI docs at `/api/holidayrush/v1/docs` (Community Idea DPI-I-767). Install with `docker compose up -d --build` or IPM.
 
 ![Sam's Morning](docs/screenshots/sam-morning-1366x768.png)
 
@@ -65,15 +65,45 @@ Host ports are 52773 (web) and 1972 (superserver); override with `HR_WEB_PORT` a
 | API health | http://localhost:52773/api/holidayrush/v1/health |
 | Next-expiring lot, example | http://localhost:52773/api/holidayrush/v1/items/PART002/next-lot?asOf=2026-12-11 |
 | Morning summary (JSON behind the screen) | http://localhost:52773/api/holidayrush/v1/morning |
+| Interactive API docs (Swagger UI, try every route) | http://localhost:52773/api/holidayrush/v1/docs |
+| OpenAPI document (JSON) | http://localhost:52773/api/holidayrush/v1/openapi.json |
 | One SCO issue (take the id from `actions[0].link` in `/morning`; the id is assigned at install) | `/api/holidayrush/v1/issues/{issueId}` |
 | SCO Management Portal, namespace `SC` | http://localhost:52773/csp/sys/%25CSP.Portal.Home.zen?$NAMESPACE=SC |
 | Warehouse dashboard | http://localhost:52773/csp/SC/_DeepSee.UserPortal.DashboardViewer.zen?DASHBOARD=HolidayRush/Warehouse.dashboard |
 
-The API and `/sam/` are read-only and need no login. API reference: [docs/openapi.yaml](docs/openapi.yaml).
+The API and `/sam/` are read-only and need no login. API reference: [docs/openapi.yaml](docs/openapi.yaml), also served live at `/docs` ([below](#interactive-api-docs-community-idea-dpi-i-767)).
 
 The warehouse dashboard after logging in:
 
 ![Warehouse dashboard](docs/screenshots/warehouse-dashboard.png)
+
+## Interactive API docs (Community Idea DPI-I-767)
+
+The InterSystems Ideas Portal idea [DPI-I-767 "Automatically Expose Interactive API Documentation"](https://ideas.intersystems.com/ideas/DPI-I-767) (status Community Opportunity) asks for a default `/docs` endpoint on `%CSP.REST` dispatch classes. Holiday Rush implements it:
+
+- `GET /api/holidayrush/v1/docs` is a Swagger UI page where each route can be tried against the live API ("Try it out", GET only). Swagger UI (`swagger-ui-dist` 5.36.0, pinned) is bundled in the image and served from `/sam/apidocs/`: no CDN, so the page works offline.
+- `GET /api/holidayrush/v1/openapi.json` is the OpenAPI document. Its one source is [docs/openapi.yaml](docs/openapi.yaml), converted to JSON at image build (`web/scripts/apidocs.mjs`). Its routes are generated at compile time from the class's `UrlMap`, so a route can never be missing from it; `HolidayRush.Tests.ApiDocs` fails if `openapi.yaml` does not document a route, or documents one that does not exist. `servers` is the path the request came in on, so "Try it out" calls the host and port you opened.
+- Read-only, like the rest of the API: the same unauthenticated web application with the `HolidayRushReader` role. Nothing new is granted.
+
+**How it helps Sam.** Sam does not read JSON, but the people who connect to his warehouse do. His IT person, or a supplier wiring the next-lot rule into their picking system, opens `/docs`, enters an item in `next-lot` or runs `morning`, and sees the answer the API gives today, with no Postman and no account. The numbers are the ones on Sam's screen: `/sam/` is built on the same `/morning` call.
+
+![Try it out on next-lot](docs/screenshots/api-docs.png)
+
+**Reuse in another app.** The feature is a superclass, `HolidayRush.API.Docs`. Any `%CSP.REST` dispatch class gets both URLs by extending it in place of `%CSP.REST`, with no change to its `UrlMap`:
+
+```objectscript
+Class My.API Extends HolidayRush.API.Docs
+{
+/// Optional: an OpenAPI 3 document (JSON) whose operations describe the routes. Without it, every route
+/// is listed with a generated operation (path parameters included).
+Parameter OPENAPIFILE = "/opt/myapp/openapi.json";
+/// Where swagger-ui-bundle.js and swagger-ui.css are served (copy them from swagger-ui-dist).
+Parameter SWAGGERUIPATH = "/myapp/swagger/";
+XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ] { <Routes> ... </Routes> }
+}
+```
+
+The two URLs are answered in `OnPreDispatch`; a class that overrides it calls `##super()`. `UrlMap` `Map` (forward) entries are not listed. In an IPM package install (no `web/dist`) the document is generated from the `UrlMap` and the Swagger UI files are absent. Details: [docs/decisions.md](docs/decisions.md) (D17).
 
 ## Credentials
 
@@ -136,6 +166,7 @@ CI (`.github/workflows/ci.yml`) builds the image, starts it and runs the same th
 | Embedded Python | `HolidayRush.Humidity.Trend:Fit` (humidity forecast in `/morning` and on the screen) and `HolidayRush.Humidity.Demo:ParseWeek` (dataset check at install), both `[ Language = python ]` ([Embedded Python](#embedded-python)) | + |
 | Build Your Own Dataset | `data/humid-week.csv`, a real humid week at the warehouse, replayed at install ([Our own dataset](#our-own-dataset)) | + |
 | IPM Package Deployment | `module.xml`. Verified in fresh SCO Community containers with IPM 0.10.11: `zpm "load"` from a checkout (whole app including `/sam`), and `zpm "package"` then `zpm "install"` of that package from a filesystem repo with `-DDataset` (everything but `/sam`) ([Install with IPM](#install-with-ipm-into-an-existing-sco-container)) | + |
+| Implement a Community Idea | [DPI-I-767](https://ideas.intersystems.com/ideas/DPI-I-767) "Automatically Expose Interactive API Documentation": `HolidayRush.API.Docs` gives any `%CSP.REST` class `/docs` (Swagger UI, offline) and `/openapi.json` (routes from the `UrlMap`); used by the API at `/api/holidayrush/v1/docs` ([Interactive API docs](#interactive-api-docs-community-idea-dpi-i-767)) | + |
 | Video | pending | |
 | Article | pending | |
 | Survey | pending | |

@@ -13,3 +13,8 @@ data/humid-week.csv is hourly relative humidity from the Open-Meteo Historical W
 (https://open-meteo.com/, "Weather data by Open-Meteo.com"), licensed under CC BY 4.0
 (https://creativecommons.org/licenses/by/4.0/). It is unmodified apart from the selection of
 one week and one variable.
+
+The image bundles Swagger UI (swagger-ui-dist 5.36.0, https://github.com/swagger-api/swagger-ui),
+Copyright SmartBear Software Inc., licensed under the Apache License 2.0. Its LICENSE and NOTICE
+files are served with it at /sam/apidocs/. It is installed from npm at build time and not stored in
+this repository.
