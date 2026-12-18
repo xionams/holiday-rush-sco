@@ -179,5 +179,17 @@ check "/sam/ script ($SAM_JS) answers 200" test -n "$SAM_JS" -a "$(code "$BASE$S
 SAM_CSS=$(echo "$SAM_HTML" | grep -o 'href="/sam/assets/[^"]*\.css"' | head -1 | sed 's/^href="//; s/"$//')
 check "/sam/ stylesheet ($SAM_CSS) answers 200" test -n "$SAM_CSS" -a "$(code "$BASE$SAM_CSS")" = 200
 
+# --- Community Idea DPI-I-767: interactive API docs (GET /openapi.json and /docs on the API, Swagger UI under /sam) ---
+SPEC=$(curl -s "$API/openapi.json" || true)
+check "openapi.json: 200, application/json" bash -c "[ \"\$(curl -s -o /dev/null -w '%{http_code}' '$API/openapi.json')\" = 200 ] && curl -s -D - -o /dev/null '$API/openapi.json' | tr -d '\r' | grep -qi '^content-type: application/json'"
+check "openapi.json: parses as OpenAPI 3, servers is the API path, every route listed" \
+  test "$(echo "$SPEC" | jq -r '[(.openapi | startswith("3.")), (.servers[0].url == "/api/holidayrush/v1"), ((.paths | keys | sort) == ["/docs","/health","/issues/{issueId}","/items/{itemId}/next-lot","/morning","/openapi.json"])] | all' 2>/dev/null)" = true
+DOCS_HTML=$(curl -s "$API/docs" || true)
+check "docs: 200 text/html with the Swagger UI root" bash -c "[ \"\$(curl -s -o /dev/null -w '%{http_code}' '$API/docs')\" = 200 ] && grep -q 'id=\"swagger-ui\"' <<<\"\$1\"" _ "$DOCS_HTML"
+check "docs: no absolute URL (no CDN; works offline)" bash -c '! grep -qE "https?://" <<<"$1"' _ "$DOCS_HTML"
+check "docs: Swagger UI script and stylesheet answer 200" \
+  test "$(code "$BASE/sam/apidocs/swagger-ui-bundle.js") $(code "$BASE/sam/apidocs/swagger-ui.css")" = "200 200"
+check "docs: POST /docs is 405" test "$(code -X POST "$API/docs")" = 405
+
 if [ "$FAILS" -ne 0 ]; then echo "SMOKE FAILED ($FAILS)"; exit 1; fi
 echo "SMOKE OK"

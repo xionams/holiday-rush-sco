@@ -94,9 +94,47 @@ async function dashboard() {
   }
 }
 
+// Interactive API docs (Community Idea DPI-I-767): Swagger UI at /api/holidayrush/v1/docs, offline (no request leaves
+// localhost), "Try it out" on next-lot for PART002 as of the business date. Checks the live answer shows a lot.
+async function apidocs() {
+  const page = await browser.newPage({ viewport: { width: 1366, height: 1100 } });
+  const external = [];
+  const errors = [];
+  page.on("request", (r) => {
+    const u = new URL(r.url());
+    if (!["localhost", "127.0.0.1"].includes(u.hostname) && u.protocol !== "data:") external.push(r.url());
+  });
+  page.on("pageerror", (e) => errors.push(String(e)));
+  try {
+    await page.goto(`${BASE}/api/holidayrush/v1/docs`, { waitUntil: "networkidle" });
+    const op = page.locator("#operations-default-nextLot");
+    await op.locator(".opblock-summary").click();
+    // The page opens with "Try it out" already on (tryItOutEnabled), so the inputs are editable at once.
+    await op.locator('tr[data-param-name="itemId"] input').fill("PART002");
+    await op.locator('tr[data-param-name="asOf"] input').fill("2026-12-11");
+    await op.getByRole("button", { name: "Execute" }).click();
+    const body = op.locator(".live-responses-table .response-col_description .microlight").first();
+    await body.waitFor();
+    const json = JSON.parse(await body.innerText());
+    const status = (await op.locator(".live-responses-table tr.response .response-col_status").first().innerText()).trim();
+    console.log(`apidocs: Try it out next-lot PART002 -> ${status}, lot ${json.lot?.lotId} expiry ${json.lot?.expiry}`);
+    if (status !== "200" || !json.lot) { console.log("FAIL: Try it out did not return a lot"); failed = true; }
+    await op.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: "/out/api-docs.png", fullPage: false });
+    console.log("apidocs external requests:", external.length ? external : "none");
+    console.log("apidocs page errors:", errors.length ? errors : "none");
+    if (external.length || errors.length) failed = true;
+  } finally {
+    await page.close();
+  }
+}
+
+// SHOTS selects the pages (default all): e.g. SHOTS=apidocs scripts/screenshots.sh
+const shots = (process.env.SHOTS ?? "sam,dashboard,apidocs").split(",");
 try {
-  await sam();
-  await dashboard();
+  if (shots.includes("sam")) await sam();
+  if (shots.includes("dashboard")) await dashboard();
+  if (shots.includes("apidocs")) await apidocs();
 } finally {
   await browser.close();
 }
