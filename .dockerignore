@@ -4,3 +4,5 @@ web/dist/
 .git/
 .superpowers/
 docs/
+# ...except the API reference, which the node stage turns into openapi.json for /api/holidayrush/v1/docs.
+!docs/openapi.yaml

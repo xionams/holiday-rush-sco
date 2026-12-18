@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "tsc -b && vite build && node scripts/apidocs.mjs",
     "test": "vitest run"
   },
   "dependencies": {
@@ -19,11 +19,16 @@
     "@types/react-dom": "^18.3.7",
     "@vitejs/plugin-react": "^6.3.1",
     "jsdom": "^31.0.1",
+    "swagger-ui-dist": "5.36.0",
     "typescript": "^7.0.2",
     "vite": "^8.4.1",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "yaml": "2.9.1"
   },
   "engines": {
     "node": ">=22.22.2"
+  },
+  "scarfSettings": {
+    "enabled": false
   }
 }

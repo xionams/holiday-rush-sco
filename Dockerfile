@@ -10,9 +10,13 @@ RUN apk add --no-cache git \
 # Stage 2: build Sam's Morning (React + Vite) and run its tests. Judges need no Node: only dist leaves this stage.
 FROM node:24.23.0-alpine AS web
 WORKDIR /web
+# swagger-ui-dist depends on Scarf's install-time analytics; turned off (also in package.json's scarfSettings).
+ENV SCARF_ANALYTICS=false
 COPY web/package.json web/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY web/ ./
+# The API reference: web/scripts/apidocs.mjs turns it into dist/apidocs/openapi.json, next to Swagger UI's files.
+COPY docs/openapi.yaml /docs/openapi.yaml
 RUN npm test && npm run build
 
 # Stage 3: SCO Community Edition + our code + dataset, installed at build time.

@@ -5,7 +5,10 @@ info:
   description: |
     Which lot of an item should be picked next, by first-expiring-first-out with a 21-day safety window.
     Lots expiring on or before asOf+21 days are excluded, as are lots with no stock, no expiry date, or that have already expired.
-    The API is read-only, unauthenticated and same-origin (no CORS headers). Every response, errors included, is JSON.
+    The API is read-only, unauthenticated and same-origin (no CORS headers). Every response, errors included, is JSON,
+    except the interactive documentation page at /docs.
+    This file is the one source of the reference: the image build converts it to JSON, served at /openapi.json, with
+    servers set to the path the request came in on (Community Idea DPI-I-767, https://ideas.intersystems.com/ideas/DPI-I-767).
 servers:
   - url: http://localhost:52773/api/holidayrush/v1
 paths:
@@ -135,6 +138,33 @@ paths:
               schema: { $ref: "#/components/schemas/Error" }
               example: { error: issue not found, issueId: NO-SUCH-ISSUE }
         "500": { $ref: "#/components/responses/InternalError" }
+  /openapi.json:
+    get:
+      summary: This API reference as an OpenAPI 3 document (JSON)
+      description: |
+        docs/openapi.yaml as JSON. `paths` lists exactly the routes of the dispatch class's UrlMap (generated at compile
+        time by HolidayRush.API.Docs) with the operations documented here; `servers` is the application path, so
+        clients and Swagger UI call the host and port the document came from.
+      operationId: openapi
+      responses:
+        "200":
+          description: The OpenAPI document.
+          content:
+            application/json:
+              schema: { type: object, required: [openapi, info, paths] }
+  /docs:
+    get:
+      summary: Interactive API documentation (Swagger UI)
+      description: |
+        A Swagger UI page over /openapi.json where each route can be tried against this live API ("Try it out", GET only).
+        Swagger UI's files are served by this server (/sam/apidocs/), so the page works offline.
+      operationId: docs
+      responses:
+        "200":
+          description: The HTML page.
+          content:
+            text/html:
+              schema: { type: string }
 components:
   responses:
     InternalError:
