@@ -168,7 +168,7 @@ CI (`.github/workflows/ci.yml`) builds the image, starts it and runs the same th
 | IPM Package Deployment | `module.xml`. Verified in fresh SCO Community containers with IPM 0.10.11: `zpm "load"` from a checkout (whole app including `/sam`), and `zpm "package"` then `zpm "install"` of that package from a filesystem repo with `-DDataset` (everything but `/sam`) ([Install with IPM](#install-with-ipm-into-an-existing-sco-container)) | + |
 | Implement a Community Idea | [DPI-I-767](https://ideas.intersystems.com/ideas/DPI-I-767) "Automatically Expose Interactive API Documentation": `HolidayRush.API.Docs` gives any `%CSP.REST` class `/docs` (Swagger UI, offline) and `/openapi.json` (routes from the `UrlMap`); used by the API at `/api/holidayrush/v1/docs` ([Interactive API docs](#interactive-api-docs-community-idea-dpi-i-767)) | + |
 | Video | pending | |
-| Article | pending | |
+| Article | [Building on InterSystems Supply Chain Orchestrator (SCO): three lessons from the Holiday Rush contest](https://community.intersystems.com/post/building-intersystems-supply-chain-orchestrator-sco-three-lessons-holiday-rush-contest) on InterSystems Developer Community | + |
 | Survey | pending | |
 | Online Demo | pending | |
 | Find a Bug in SCO | [sco-bug-reports #103](https://github.com/intersystems-community/sco-bug-reports/issues/103) (AI Assistant credentials API refuses its documented body) and [#104](https://github.com/intersystems-community/sco-bug-reports/issues/104) (AI Assistant reverse index reads a missing column, `SalesOrder.orderType`) | + |
